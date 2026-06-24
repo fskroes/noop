@@ -1,0 +1,40 @@
+# Dependabot — automated dependency-update PRs (audit L3).
+# A solo maintainer has no feed to watch for CVEs; this is the substitute. Schedules are weekly and
+# updates are grouped so a quiet week is one PR per ecosystem, not a dozen.
+version: 2
+updates:
+  # CI action pins (.github/workflows/*). These move rarely; a stale actions/checkout is a real
+  # supply-chain surface, so keep them current.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Android (Gradle). Catches the deprecated/alpha pins called out in audit M2 the moment a stable
+  # successor ships — but those pins are deliberate (compileSdk-34 ceiling), so review, don't auto-merge.
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      androidx:
+        patterns: ["androidx.*"]
+      kotlin:
+        patterns: ["org.jetbrains.kotlin*", "org.jetbrains.kotlinx*"]
+
+  # SwiftPM — only the packages with remote dependencies (GRDB, ZIPFoundation). The rest are
+  # path-only and have nothing to update.
+  - package-ecosystem: "swift"
+    directories:
+      - "/Packages/WhoopStore"
+      - "/Packages/NoopLocalAccess"
+      - "/Packages/StrandImport"
+    schedule:
+      interval: "weekly"
+    groups:
+      swift-minor-patch:
+        update-types: ["minor", "patch"]
