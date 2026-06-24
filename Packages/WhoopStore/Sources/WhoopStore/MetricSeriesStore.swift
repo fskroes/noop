@@ -50,14 +50,19 @@ extension WhoopStore {
     /// Points for a single `key` on days in [from, to] (lexicographic YYYY-MM-DD compare),
     /// oldest day first. Served index-only by idx_metricSeries_device_key_day.
     public func metricSeries(deviceId: String, key: String, from: String, to: String) async throws -> [MetricPoint] {
-        try syncRead { db in
-            try Row.fetchAll(db, sql: """
-                SELECT day, key, value FROM metricSeries
-                WHERE deviceId = ? AND key = ? AND day >= ? AND day <= ?
-                ORDER BY day ASC
-                """, arguments: [deviceId, key, from, to])
-                .map { MetricPoint(day: $0["day"], key: $0["key"], value: $0["value"]) }
-        }
+        try syncRead { try Self.fetchMetricSeries($0, deviceId: deviceId, key: key, from: from, to: to) }
+    }
+
+    /// Synchronous fetch primitive — same SQL+mapping as `metricSeries`, reusable inside a shared
+    /// read transaction (see `dashboardSnapshot`).
+    nonisolated static func fetchMetricSeries(_ db: Database, deviceId: String, key: String,
+                                              from: String, to: String) throws -> [MetricPoint] {
+        try Row.fetchAll(db, sql: """
+            SELECT day, key, value FROM metricSeries
+            WHERE deviceId = ? AND key = ? AND day >= ? AND day <= ?
+            ORDER BY day ASC
+            """, arguments: [deviceId, key, from, to])
+            .map { MetricPoint(day: $0["day"], key: $0["key"], value: $0["value"]) }
     }
 
     /// Distinct metric keys present for a device, sorted ascending.
