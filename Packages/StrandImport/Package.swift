@@ -1,6 +1,12 @@
 // swift-tools-version:5.9
 import PackageDescription
 
+// Opt into targeted strict-concurrency checking so data-race safety is
+// compiler-enforced rather than maintained by hand.
+let strictConcurrency: [SwiftSetting] = [
+    .enableExperimentalFeature("StrictConcurrency=targeted"),
+]
+
 let package = Package(
     name: "StrandImport",
     platforms: [.macOS(.v13), .iOS(.v16)],
@@ -21,7 +27,7 @@ let package = Package(
             // Read-only access to a *foreign* SQLite file (the Mi Fitness export);
             // never opens NOOP's own store. Already in the tree via WhoopStore.
             .product(name: "GRDB", package: "GRDB.swift"),
-        ]),
+        ], swiftSettings: strictConcurrency),
         .testTarget(name: "StrandImportTests", dependencies: [
             "StrandImport",
             .product(name: "GRDB", package: "GRDB.swift"),

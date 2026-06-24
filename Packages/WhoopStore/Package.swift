@@ -1,6 +1,12 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// Opt into targeted strict-concurrency checking so data-race safety is
+// compiler-enforced rather than maintained by hand.
+let strictConcurrency: [SwiftSetting] = [
+    .enableExperimentalFeature("StrictConcurrency=targeted"),
+]
+
 let package = Package(
     name: "WhoopStore",
     platforms: [.iOS(.v16), .macOS(.v13)],
@@ -20,7 +26,8 @@ let package = Package(
                 "WhoopProtocol",
                 "OuraProtocol",
                 .product(name: "GRDB", package: "GRDB.swift"),
-            ]
+            ],
+            swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "WhoopStoreTests",

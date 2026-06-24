@@ -1,6 +1,12 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
+// Opt into targeted strict-concurrency checking so data-race safety is
+// compiler-enforced rather than maintained by hand.
+let strictConcurrency: [SwiftSetting] = [
+    .enableExperimentalFeature("StrictConcurrency=targeted"),
+]
+
 let package = Package(
     name: "NoopLocalAccess",
     platforms: [.macOS(.v13)],
@@ -19,11 +25,13 @@ let package = Package(
             name: "NoopLocalAccessCore",
             dependencies: [
                 .product(name: "GRDB", package: "GRDB.swift"),
-            ]
+            ],
+            swiftSettings: strictConcurrency
         ),
         .executableTarget(
             name: "noop-local-access",
-            dependencies: ["NoopLocalAccessCore"]
+            dependencies: ["NoopLocalAccessCore"],
+            swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "NoopLocalAccessCoreTests",
