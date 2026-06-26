@@ -25,9 +25,12 @@ Strand.xcodeproj/project.xcworkspace/xcshareddata/*
 Strand.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
 !Strand.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 build/
+build-release/
 DerivedData/
 .build/
+.build-complete/
 Packages/*/.build/
+Packages/*/.build-complete/
 Tools/*/.build/
 *.swiftpm
 .swiftpm/
