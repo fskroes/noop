@@ -1,11 +1,14 @@
-# Compile-only verification for the macOS and iOS app targets.
+# Verification for the macOS and iOS app targets.
 #
 # Why this exists: the iOS app is a build-from-source community port (no App Store —
 # NOOP stays anonymous), so it isn't exercised on a device by the maintainer. This job
-# compiles both app targets on every relevant change so a shared-code change can't
-# silently break iOS (or regress macOS). It is anonymity-safe: CODE_SIGNING_ALLOWED=NO,
-# no secrets, no signing identity, no artifacts uploaded — it only checks that it builds.
-# (The shipped macOS .app is still produced and anonymized by hand; this is a compile gate.)
+# runs on every relevant change so a shared-code change can't silently break iOS (or
+# regress macOS). The macOS scheme runs `test` — it exercises the StrandTests app-target
+# suite (Repository merges, edit-precedence, backfill, …) that the package jobs can't
+# reach. The iOS scheme stays `build`: the CI runner has no booted simulator to run a
+# host-app test bundle on, so it's a compile gate. It is anonymity-safe:
+# CODE_SIGNING_ALLOWED=NO, no secrets, no signing identity, no artifacts uploaded.
+# (The shipped macOS .app is still produced and anonymized by hand.)
 name: App build (macOS + iOS)
 
 on:
@@ -42,10 +45,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS runs the StrandTests app-target suite; the runner is a real macOS host.
           - scheme: Strand
             destination: 'platform=macOS'
+            action: test
+          # iOS is a compile gate only — no booted simulator to host an app-target test bundle.
           - scheme: NOOPiOS
             destination: 'generic/platform=iOS Simulator'
+            action: build
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,9 +63,9 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build ${{ matrix.scheme }}
+      - name: ${{ matrix.action }} ${{ matrix.scheme }}
         run: >-
           xcodebuild -scheme '${{ matrix.scheme }}' -configuration Debug
           -destination '${{ matrix.destination }}'
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-          build
+          ${{ matrix.action }}

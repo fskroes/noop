@@ -2029,7 +2029,12 @@ final class Repository: ObservableObject {
     /// deduped among itself (one WHOOP view per bout — a live session can also be re-derived as a detected
     /// bout), then each WHOOP bout is paired with the first overlapping Garmin workout (`sameActivity`)
     /// and handed to the pure `WorkoutReconciliation` helper. Newest first. Empty for a non-Garmin user.
-    func reconciledWorkouts(days: Int = 4000) async -> [WorkoutReconciliation.Comparison] {
+    ///
+    /// Pairing is greedy first-overlap (each Garmin row is consumed once), which is exact for the common
+    /// case of one bout per window; two short back-to-back bouts in the same overlap window could in
+    /// principle mispair. `days` defaults to a year — enough history for the "two views" section without
+    /// scanning the whole store on every Compare refresh; the coach passes a tighter 30.
+    func reconciledWorkouts(days: Int = 365) async -> [WorkoutReconciliation.Comparison] {
         guard let store = await ensureStore() else { return [] }
         let now = Int(Date().timeIntervalSince1970)
         let lo = now - days * 86_400, hi = now + 86_400
