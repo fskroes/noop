@@ -44,8 +44,8 @@ final class FusionResolverTests: XCTestCase {
 
     func testTieBrokenStablyBySourcePriority() {
         // Two tier-0 step counters (band + phone). The phone has the lower source-priority for steps?
-        // No — for steps both are tier 0; the stable tiebreak is sourcePriority: appleHealth (2) <
-        // xiaomiBand (4), so Apple wins the tie even though the band is listed first.
+        // No — for steps both are tier 0; the stable tiebreak is sourcePriority: appleHealth (3) <
+        // xiaomiBand (5), so Apple wins the tie even though the band is listed first.
         let point = FusionResolver.resolve(metricKey: "steps", inputs: [
             FusionInput(source: .xiaomiBand, value: 8000),
             FusionInput(source: .appleHealth, value: 8100),

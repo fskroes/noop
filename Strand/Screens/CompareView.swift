@@ -150,6 +150,10 @@ struct CompareView: View {
     @State private var pairCache: [PairResult] = []
     @State private var pairCacheKey: String = ""
 
+    /// Co-recorded bouts a Garmin watch AND the WHOOP strap both captured, shown side by side
+    /// ("Garmin saw X, WHOOP scored Y effort"). Empty for a user without paired Garmin sessions.
+    @State private var reconciled: [WorkoutReconciliation.Comparison] = []
+
     private let maxSelection = 4
     private let minSelection = 2
     private var loadTaskID: String { "\(selectionKey)|\(repo.refreshSeq)" }
@@ -167,6 +171,10 @@ struct CompareView: View {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 metricSection
 
+                if !reconciled.isEmpty {
+                    reconciliationSection
+                }
+
                 if selected.count < minSelection {
                     ComingSoon(what: "Compare needs at least two metrics with history. Import your WHOOP export in Data Sources first.")
                 } else {
@@ -183,6 +191,7 @@ struct CompareView: View {
             }
         }
         .task { await loadIfNeeded() }
+        .task(id: repo.refreshSeq) { reconciled = await repo.reconciledWorkouts() }
         .task(id: loadTaskID) {
             await loadSelected()
             refreshPairCache(activeSeries)
@@ -388,6 +397,100 @@ struct CompareView: View {
     private func remove(_ metric: MetricDescriptor) {
         withAnimation(StrandMotion.gentle) { selected.removeAll { $0 == metric } }
     }
+
+    // MARK: - Garmin × WHOOP reconciliation
+
+    /// One section listing every bout BOTH a Garmin watch and the WHOOP strap recorded, so the user can
+    /// see the two honest views of the same session (Garmin's HR/energy/distance vs WHOOP's effort) with
+    /// an agreement label on the metric they share (average HR). No merged/averaged number — both stand.
+    private var reconciliationSection: some View {
+        VStack(alignment: .leading, spacing: NoopMetrics.gap) {
+            SectionHeader("Garmin × WHOOP", overline: "Same session, two views",
+                          trailing: "\(reconciled.count)")
+            ForEach(reconciled, id: \.startTs) { c in
+                NoopCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(WorkoutSource.displaySport(c.sport))
+                                .font(StrandFont.subhead)
+                                .foregroundStyle(StrandPalette.textPrimary)
+                            Spacer()
+                            agreementChip(c.agreement)
+                        }
+                        // WHOOP's view: effort + its HR.
+                        reconcileRow(label: "WHOOP",
+                                     primary: c.whoopStrain.map { "Effort \(Self.fmt1($0))" } ?? "Effort —",
+                                     detail: Self.hrDetail(avg: c.whoopAvgHr, max: c.whoopMaxHr))
+                        // Garmin's view: HR + energy + distance.
+                        reconcileRow(label: "Garmin",
+                                     primary: Self.energyDistance(kcal: c.garminEnergyKcal, distanceM: c.garminDistanceM),
+                                     detail: Self.hrDetail(avg: c.garminAvgHr, max: c.garminMaxHr))
+                        if let d = c.avgHrDelta {
+                            Text("Avg HR differs by \(d) bpm")
+                                .font(StrandFont.caption)
+                                .foregroundStyle(StrandPalette.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func reconcileRow(label: String, primary: String, detail: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(label)
+                .font(StrandFont.captionNumber)
+                .foregroundStyle(StrandPalette.textSecondary)
+                .frame(width: 56, alignment: .leading)
+            Text(primary)
+                .font(StrandFont.subhead)
+                .foregroundStyle(StrandPalette.textPrimary)
+            Spacer()
+            if let detail {
+                Text(detail)
+                    .font(StrandFont.captionNumber)
+                    .foregroundStyle(StrandPalette.textSecondary)
+            }
+        }
+    }
+
+    private func agreementChip(_ state: AgreementState) -> some View {
+        let text: String
+        let color: Color
+        switch state {
+        case .agree:      text = "agree";       color = StrandPalette.accent
+        case .minorDelta: text = "minor delta"; color = StrandPalette.metricAmber
+        case .conflict:   text = "conflict";    color = StrandPalette.statusCritical
+        case .single:     text = "one source";  color = StrandPalette.textTertiary
+        }
+        return Text(text)
+            .font(StrandFont.caption)
+            .foregroundStyle(color)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(color.opacity(0.14)))
+    }
+
+    /// "Avg 142 · Max 168 bpm" from rounded ints; nil when neither is present.
+    private static func hrDetail(avg: Int?, max: Int?) -> String? {
+        switch (avg, max) {
+        case let (a?, m?): return "Avg \(a) · Max \(m) bpm"
+        case let (a?, nil): return "Avg \(a) bpm"
+        case let (nil, m?): return "Max \(m) bpm"
+        default: return nil
+        }
+    }
+
+    /// "320 kcal · 5.2 km" — Garmin's unique contributions; "—" when it carried neither.
+    private static func energyDistance(kcal: Double?, distanceM: Double?) -> String {
+        var parts: [String] = []
+        if let k = kcal, k > 0 { parts.append("\(Int(k.rounded())) kcal") }
+        if let d = distanceM, d > 0 {
+            parts.append(d >= 1000 ? "\(fmt1(d / 1000)) km" : "\(Int(d.rounded())) m")
+        }
+        return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+    }
+
+    private static func fmt1(_ v: Double) -> String { String(format: "%.1f", v) }
 
     // MARK: - Overlay chart section (locked ChartCard)
 

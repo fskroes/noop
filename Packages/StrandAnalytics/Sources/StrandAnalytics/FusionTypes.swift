@@ -25,6 +25,9 @@ public enum FusionSource: String, Equatable, Sendable, CaseIterable, Codable {
     case healthConnect = "health-connect"
     /// Mi Band / Xiaomi import — a dedicated wrist band (counts steps directly).
     case xiaomiBand = "xiaomi-band"
+    /// Garmin watch, surfaced via the Apple Health bridge under its own `deviceId` "garmin" — a
+    /// dedicated worn sensor (real RHR/HRV/SpO₂ + its own pedometer & sleep staging).
+    case garmin = "garmin"
     /// Nutrition CSV import (single-source passthrough — calories/macros).
     case nutritionCsv = "nutrition-csv"
     /// Locally-cached fallback row with no richer provenance.
@@ -38,6 +41,7 @@ public enum FusionSource: String, Equatable, Sendable, CaseIterable, Codable {
         case .appleHealth:   return "Apple Health"
         case .healthConnect: return "Health Connect"
         case .xiaomiBand:    return "Mi Band"
+        case .garmin:        return "Garmin"
         case .nutritionCsv:  return "Nutrition"
         case .localCache:    return "Cached"
         }

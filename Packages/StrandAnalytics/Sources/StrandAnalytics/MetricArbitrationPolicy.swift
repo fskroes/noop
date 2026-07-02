@@ -74,6 +74,7 @@ public enum MetricArbitrationPolicy {
             switch source {
             case .whoopImport:   return 0   // direct dedicated sensor (R-R / PPG)
             case .xiaomiBand:    return 0   // dedicated wrist PPG
+            case .garmin:        return 0   // dedicated worn optical HR / R-R sensor
             case .noopComputed:  return 1   // derived on-device from raw strap streams
             case .appleHealth:   return 2   // phone aggregate
             case .healthConnect: return 2
@@ -86,6 +87,7 @@ public enum MetricArbitrationPolicy {
             switch source {
             case .whoopImport:   return 0
             case .xiaomiBand:    return 0
+            case .garmin:        return 0   // worn skin-temp sensor
             case .noopComputed:  return 1
             case .appleHealth:   return 2
             case .healthConnect: return 2
@@ -97,6 +99,7 @@ public enum MetricArbitrationPolicy {
             // The device that ACTUALLY COUNTS steps wins; the strap only ESTIMATES from motion.
             switch source {
             case .xiaomiBand:    return 0   // wrist pedometer — counts directly
+            case .garmin:        return 0   // watch pedometer — counts directly
             case .appleHealth:   return 0   // phone pedometer — counts directly
             case .healthConnect: return 0
             case .whoopImport:   return 3   // strap step estimate is a last resort
@@ -109,6 +112,7 @@ public enum MetricArbitrationPolicy {
             // The best STAGER wins: imported WHOOP stages > NOOP-computed stages > phone sleep buckets.
             switch source {
             case .whoopImport:   return 0
+            case .garmin:        return 0   // dedicated worn sensor with its own sleep staging
             case .noopComputed:  return 1
             case .xiaomiBand:    return 1   // a band with its own staging, below WHOOP's
             case .appleHealth:   return 2   // phone sleep buckets
@@ -125,6 +129,7 @@ public enum MetricArbitrationPolicy {
             case .whoopImport:   return 3
             case .noopComputed:  return 3
             case .xiaomiBand:    return 3
+            case .garmin:        return 3   // worn-sensor calorie estimate, like the band
             case .nutritionCsv:  return 3
             case .localCache:    return 3
             }
@@ -134,6 +139,7 @@ public enum MetricArbitrationPolicy {
             switch source {
             case .whoopImport:   return 0
             case .xiaomiBand:    return 0
+            case .garmin:        return 0
             case .noopComputed:  return 1
             case .appleHealth:   return 2
             case .healthConnect: return 2
@@ -144,18 +150,21 @@ public enum MetricArbitrationPolicy {
     }
 
     /// Stable tiebreak WITHIN a tier (lower wins). Mirrors the existing precedence baked into
-    /// `sourceCandidates`: imported WHOOP first, then NOOP-computed, then phone (Apple before Health
-    /// Connect, matching the #443 ordering), then a dedicated band, then single-source, then cache.
-    /// Used only when two sources land on the SAME tier, so the resolver stays deterministic.
+    /// `sourceCandidates`: imported WHOOP first, then NOOP-computed, then Garmin (a dedicated worn
+    /// watch — its direct count outranks a phone aggregate when they land on the SAME tier, e.g. a
+    /// wrist step count vs the phone's), then the phone (Apple before Health Connect, matching the #443
+    /// ordering), then a dedicated band, then single-source, then cache. Used only when two sources
+    /// land on the SAME tier, so the resolver stays deterministic.
     public static func sourcePriority(_ source: FusionSource) -> Int {
         switch source {
         case .whoopImport:   return 0
         case .noopComputed:  return 1
-        case .appleHealth:   return 2
-        case .healthConnect: return 3
-        case .xiaomiBand:    return 4
-        case .nutritionCsv:  return 5
-        case .localCache:    return 6
+        case .garmin:        return 2   // worn watch: beats the phone on a same-tier tie (e.g. steps)
+        case .appleHealth:   return 3
+        case .healthConnect: return 4
+        case .xiaomiBand:    return 5
+        case .nutritionCsv:  return 6
+        case .localCache:    return 7
         }
     }
 
@@ -165,12 +174,14 @@ public enum MetricArbitrationPolicy {
     public static func reason(metric: MetricKind, source: FusionSource) -> String {
         let t = tier(metric: metric, source: source)
         switch (metric, source) {
-        case (.steps, .xiaomiBand), (.steps, .appleHealth), (.steps, .healthConnect):
+        case (.steps, .xiaomiBand), (.steps, .appleHealth), (.steps, .healthConnect), (.steps, .garmin):
             return "counts directly"
         case (.steps, .whoopImport), (.steps, .noopComputed):
             return "step estimate"
         case (.sleep, .whoopImport):
             return "best stager"
+        case (.sleep, .garmin):
+            return "own sleep staging"
         case (.sleep, .noopComputed):
             return "computed stages"
         case (.sleep, .appleHealth), (.sleep, .healthConnect):

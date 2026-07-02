@@ -65,6 +65,7 @@ enum DailyMetricSource: Equatable {
     case whoopImport
     case noopComputed
     case appleHealth
+    case garmin
     case localCache
 
     var vitalPriority: Int {
@@ -72,7 +73,8 @@ enum DailyMetricSource: Equatable {
         case .whoopImport:  return 0
         case .noopComputed: return 1
         case .appleHealth:  return 2
-        case .localCache:   return 3
+        case .garmin:       return 3
+        case .localCache:   return 4
         }
     }
 }
@@ -443,6 +445,10 @@ final class Repository: ObservableObject {
     static let whoopSource = "my-whoop"
     static let appleHealthSource = "apple-health"
     static let healthConnectSource = "health-connect"
+    /// Garmin (split out of the Apple Health bucket by `HealthKitBridge`). Its daily rows / metricSeries
+    /// use the SAME canonical keys as the apple source (both flow through `AppleHealthAggregator`), so it
+    /// slots into the resolver as another worn-sensor fallback.
+    static let garminSource = "garmin"
 
     /// Imported wearable-export sources whose DAILY aggregates (HRV / resting HR / sleep) can be scored
     /// for a NOOP Charge/Rest on an import-only day, exactly like a live day (#823). These carry no raw HR
@@ -731,6 +737,9 @@ final class Repository: ObservableObject {
         let imported = await unionDailyMetrics(store: store, from: fromDay, to: toDay)
         let computed = await unionComputedDailyMetrics(store: store, from: fromDay, to: toDay)
         let apple = (try? await store.dailyMetrics(deviceId: Self.appleHealthSource, from: fromDay, to: toDay)) ?? []
+        // Garmin daily rows live under their own source (split out of apple-health by HealthKitBridge).
+        // Read separately so vital cards can show "Garmin" provenance. Empty for non-Garmin users.
+        let garmin = (try? await store.dailyMetrics(deviceId: Self.garminSource, from: fromDay, to: toDay)) ?? []
         let impSleep = await unionSleepSessions(store: store, from: lo, to: hi)
         let compSleep = await unionComputedSleepSessions(store: store, from: lo, to: hi)
 
@@ -759,7 +768,7 @@ final class Repository: ObservableObject {
                 importedSleep: fig,
                 days: Self.mergeDaily(imported: imported, computed: computed, userEditedDays: editedDays),
                 sleeps: Self.mergeSleep(imported: impSleep, computed: compSleep),
-                vitalRows: Self.sourceRows(imported: imported, computed: computed, apple: apple),
+                vitalRows: Self.sourceRows(imported: imported, computed: computed, apple: apple, garmin: garmin),
                 freshness: Self.computeFreshness(imported: imported, computed: computed, apple: apple,
                                                  importedSleeps: impSleep, computedSleeps: compSleep))
         }.value
@@ -851,10 +860,11 @@ final class Repository: ObservableObject {
     /// > Apple); ordered by day, then source priority, so a stable list reaches the UI.
     /// `nonisolated` (FIX 3) so `refresh()`'s detached merge task can call it off the main actor.
     nonisolated private static func sourceRows(imported: [DailyMetric], computed: [DailyMetric],
-                                   apple: [DailyMetric]) -> [SourcedDailyMetric] {
+                                   apple: [DailyMetric], garmin: [DailyMetric] = []) -> [SourcedDailyMetric] {
         (imported.map { SourcedDailyMetric(metric: $0, source: .whoopImport) }
             + computed.map { SourcedDailyMetric(metric: $0, source: .noopComputed) }
-            + apple.map { SourcedDailyMetric(metric: $0, source: .appleHealth) })
+            + apple.map { SourcedDailyMetric(metric: $0, source: .appleHealth) }
+            + garmin.map { SourcedDailyMetric(metric: $0, source: .garmin) })
             .sorted { lhs, rhs in
                 if lhs.metric.day == rhs.metric.day {
                     return lhs.source.vitalPriority < rhs.source.vitalPriority
@@ -1719,6 +1729,9 @@ final class Repository: ObservableObject {
             ]
             if let appleKey = appleCompatibleKey(forWhoopKey: key) {
                 candidates.append(MetricSourceCandidate(source: appleHealthSource, key: appleKey))
+                // Garmin shares the apple key vocabulary (same aggregator). Fill any day the strap +
+                // Apple don't cover from the watch, so a Garmin-only vital still resolves in Compare.
+                candidates.append(MetricSourceCandidate(source: garminSource, key: appleKey))
             }
             return uniqued(candidates)
         }
@@ -1729,6 +1742,8 @@ final class Repository: ObservableObject {
             // byte-identical to Android's, where it makes a Health-Connect-only weight history resolve in
             // Compare (#443). A real Apple export still wins per day; HC fills the rest.
             candidates.append(MetricSourceCandidate(source: healthConnectSource, key: key))
+            // Garmin shares the apple key vocabulary; fills days Apple/HC don't carry.
+            candidates.append(MetricSourceCandidate(source: garminSource, key: key))
             if noopComputedCanFillAppleMetric(key) {
                 candidates.append(MetricSourceCandidate(source: computedSource, key: key))
             }
@@ -1982,6 +1997,9 @@ final class Repository: ObservableObject {
         rows += (try? await store.workouts(deviceId: "apple-health", from: lo, to: hi, limit: 5000)) ?? []
         // Imported lifting sessions (Hevy / Liftosaur) live under their own "lifting" source.
         rows += (try? await store.workouts(deviceId: "lifting", from: lo, to: hi, limit: 5000)) ?? []
+        // Garmin workouts (via the Apple Health bridge, split into the "garmin" source). Without this
+        // read Garmin sessions never reach the Workouts screen, Compare, the coach, or reconciliation.
+        rows += (try? await store.workouts(deviceId: Self.garminSource, from: lo, to: hi, limit: 5000)) ?? []
         rows = Self.dedupWorkoutsByNaturalKey(rows)
         let spans = WorkoutSource.parseDismissedSpans(dismissedDetectedSpans)
         // #687: collapse the SAME activity tracked live under the strap AND imported from Health Connect /
@@ -2002,6 +2020,36 @@ final class Repository: ObservableObject {
         }
         let visible = deduped.sorted { $0.startTs > $1.startTs }
         return await reconcileWorkoutHrWithTrace(visible, store: store)
+    }
+
+    /// Garmin × WHOOP strain reconciliation for the Compare / workout surfaces. Reads the strap's own
+    /// sessions (live `deviceId` + detected `computedDeviceId`) AND the Garmin imports RAW — deliberately
+    /// NOT through `workoutRows()`, whose `dedupCrossSource` would COLLAPSE exactly the co-recorded pair
+    /// we want to compare (it keeps the richer WHOOP row and drops the Garmin one). The strap side is
+    /// deduped among itself (one WHOOP view per bout — a live session can also be re-derived as a detected
+    /// bout), then each WHOOP bout is paired with the first overlapping Garmin workout (`sameActivity`)
+    /// and handed to the pure `WorkoutReconciliation` helper. Newest first. Empty for a non-Garmin user.
+    func reconciledWorkouts(days: Int = 4000) async -> [WorkoutReconciliation.Comparison] {
+        guard let store = await ensureStore() else { return [] }
+        let now = Int(Date().timeIntervalSince1970)
+        let lo = now - days * 86_400, hi = now + 86_400
+
+        let garmin = (try? await store.workouts(deviceId: Self.garminSource, from: lo, to: hi, limit: 5000)) ?? []
+        guard !garmin.isEmpty else { return [] }
+
+        var strapRaw = (try? await store.workouts(deviceId: deviceId, from: lo, to: hi, limit: 5000)) ?? []
+        strapRaw += (try? await store.workouts(deviceId: computedDeviceId, from: lo, to: hi, limit: 5000)) ?? []
+        let strap = WorkoutSource.dedupCrossSource(strapRaw)   // one WHOOP view per bout
+
+        var out: [WorkoutReconciliation.Comparison] = []
+        var usedGarmin = Set<Int>()
+        for w in strap {
+            guard let gi = garmin.indices.first(where: { !usedGarmin.contains($0)
+                && WorkoutSource.sameActivity(w, garmin[$0]) }) else { continue }
+            usedGarmin.insert(gi)
+            out.append(WorkoutReconciliation.compare(whoop: w, garmin: garmin[gi]))
+        }
+        return out.sorted { $0.startTs > $1.startTs }
     }
 
     /// DISPLAY-ONLY: reconcile each workout's shown Avg/Max HR with the strap trace that actually drives

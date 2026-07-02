@@ -62,8 +62,8 @@ class FusionResolverTest {
 
     @Test
     fun tieBrokenStablyBySourcePriority() {
-        // Two tier-0 step counters (band + phone). Stable tiebreak = sourcePriority: APPLE_HEALTH (2)
-        // < XIAOMI_BAND (4), so the phone wins the tie even though the band is listed first.
+        // Two tier-0 step counters (band + phone). Stable tiebreak = sourcePriority: APPLE_HEALTH (3)
+        // < XIAOMI_BAND (5), so the phone wins the tie even though the band is listed first.
         val point = FusionResolver.resolve(
             "steps",
             listOf(
@@ -244,6 +244,62 @@ class FusionResolverTest {
                 MetricArbitrationPolicy.MetricKind.SLEEP, FusionSource.APPLE_HEALTH,
             ),
         )
+    }
+
+    // Garmin parity (mirrors Swift GarminFusionTests) — tier-0 worn sensor for the metrics it measures,
+    // tiebreaking ahead of the phone but behind the WHOOP strap, so the strap still wins a same-tier
+    // tie while Garmin's direct count wins one against the phone (see garminStepsBeatPhoneCount).
+    @Test
+    fun garminVitalsTierZero() {
+        for (metric in listOf(
+            MetricArbitrationPolicy.MetricKind.RESTING_HR,
+            MetricArbitrationPolicy.MetricKind.HEART_RATE,
+            MetricArbitrationPolicy.MetricKind.HRV,
+            MetricArbitrationPolicy.MetricKind.SPO2,
+            MetricArbitrationPolicy.MetricKind.SKIN_TEMP,
+            MetricArbitrationPolicy.MetricKind.STEPS,
+            MetricArbitrationPolicy.MetricKind.SLEEP,
+        )) {
+            assertEquals(0, MetricArbitrationPolicy.tier(metric, FusionSource.GARMIN))
+        }
+        assertEquals(3, MetricArbitrationPolicy.tier(MetricArbitrationPolicy.MetricKind.CALORIES, FusionSource.GARMIN))
+        assertEquals(2, MetricArbitrationPolicy.sourcePriority(FusionSource.GARMIN))
+        assertTrue(
+            MetricArbitrationPolicy.sourcePriority(FusionSource.GARMIN) <
+                MetricArbitrationPolicy.sourcePriority(FusionSource.APPLE_HEALTH),
+        )
+    }
+
+    @Test
+    fun garminStepsBeatPhoneCount() {
+        // Steps: Garmin watch pedometer and phone pedometer are BOTH tier 0; the stable tiebreak
+        // (sourcePriority garmin 2 < appleHealth 3) keeps the worn watch's direct count as the winner.
+        val point = FusionResolver.resolve(
+            "steps",
+            listOf(FusionInput(FusionSource.APPLE_HEALTH, 6000.0), FusionInput(FusionSource.GARMIN, 9000.0)),
+        )
+        assertEquals(FusionSource.GARMIN, point?.winningSource)
+        assertEquals(9000.0, point?.value)
+    }
+
+    @Test
+    fun whoopBeatsGarminSameTierVital() {
+        val point = FusionResolver.resolve(
+            "rhr",
+            listOf(FusionInput(FusionSource.GARMIN, 50.0), FusionInput(FusionSource.WHOOP_IMPORT, 52.0)),
+        )
+        assertEquals(FusionSource.WHOOP_IMPORT, point?.winningSource)
+        assertEquals(52.0, point?.value)
+    }
+
+    @Test
+    fun garminBeatsPhoneAggregate() {
+        val point = FusionResolver.resolve(
+            "hrv",
+            listOf(FusionInput(FusionSource.APPLE_HEALTH, 61.0), FusionInput(FusionSource.GARMIN, 65.0)),
+        )
+        assertEquals(FusionSource.GARMIN, point?.winningSource)
+        assertEquals(65.0, point?.value)
     }
 
     @Test

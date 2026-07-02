@@ -60,6 +60,7 @@ private func metricAccent(_ m: MetricDescriptor) -> Color {
         switch m.source {
         case "apple-health": return StrandPalette.metricCyan
         case "xiaomi-band":  return StrandPalette.metricAmber
+        case "garmin":       return StrandPalette.zone3
         default:             return StrandPalette.textPrimary
         }
     }

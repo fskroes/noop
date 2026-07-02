@@ -81,6 +81,8 @@ struct BodyVitalReading: Identifiable {
             return String(localized: "NOOP computed")
         case .appleHealth:
             return String(localized: "Apple Health")
+        case .garmin:
+            return String(localized: "Garmin")
         case .localCache:
             return nil
         }
@@ -327,7 +329,7 @@ private extension DailyMetricSource {
         case "skin":
             return [.whoopImport, .noopComputed, .localCache]
         default:
-            return [.whoopImport, .noopComputed, .appleHealth, .localCache]
+            return [.whoopImport, .noopComputed, .appleHealth, .garmin, .localCache]
         }
     }
 }

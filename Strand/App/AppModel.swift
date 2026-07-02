@@ -1543,6 +1543,7 @@ final class AppModel: ObservableObject {
             (.whoopImport, deviceId),
             (.noopComputed, deviceId + "-noop"),
             (.appleHealth, appleDeviceId),
+            (.garmin, FusionSource.garmin.rawValue),
             (.xiaomiBand, FusionSource.xiaomiBand.rawValue),
         ]
 

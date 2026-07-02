@@ -12,7 +12,8 @@ source stands and the protocol facts we've verified, so the next build can pick 
 | **Xiaomi Smart Band 8 / 9 / 10** (Mi Band) | ✅ Shipped, **import lane** | Read the Mi Fitness iOS app's own SQLite, on-device (below) |
 | **Xiaomi Smart Band — live BLE sync** | 🔬 Protocol researched, decoder not built | Mi protobuf-v2 over BLE GATT + `encryptKey` handshake (below) — hardware-gated |
 | **Polar deep streams** (ECG / PPG / ACC / PPI) | 🔬 Protocol verified, decoder not built | PMD service (below) — alpha, hardware-gated |
-| **Garmin** (sleep / HRV / Body Battery / SpO₂ / FIT) | 📋 Researched, not built | Local BLE re-derive (Gadgetbridge-informed, **never** GPLv3 copy) |
+| **Garmin** (sleep / HRV / RHR / SpO₂ / steps / workouts) | ✅ Shipped (iOS), **Apple Health bridge** | Garmin Connect auto-syncs into Apple Health; `HealthKitBridge` splits Garmin's `HKSource` out of the generic `apple-health` bucket into its own `garmin` source (vitals + sleep + **HKWorkout**), registered as a tier-0 worn-sensor fusion source (below) |
+| **Garmin — live BLE re-derive** (Body Battery / FIT deep) | 📋 Researched, not built | Local BLE re-derive (Gadgetbridge-informed, **never** GPLv3 copy) — only for what the Apple Health bridge can't carry |
 | **Amazfit / Zepp** (incl. Helio deep) | 📋 Researched, not built | Encrypted Huami BLE — needs a one-time **user-pasted** vendor key (NOOP never logs into the vendor cloud) |
 | **Oura** | 📋 Researched, not built | Cloud API v2 — off-by-default OAuth **import** lane only |
 | **Fitbit / Google** | 📋 Researched, not built | Build against **Google Health** API (Fitbit Web API sunsets Sept 2026) — off-by-default import |
@@ -103,6 +104,27 @@ band in an iterative BLE test loop. Verified facts to pick up from:
 
 This earns its place only if it stays tractable and never threatens WHOOP stability — it
 will not ship blind.
+
+## Garmin via Apple Health (shipped, iOS)
+
+Garmin Connect already auto-syncs sleep, HRV, RHR, SpO₂, steps and workouts into Apple Health, so the
+account-free, on-device way to get "live Garmin" is to read Apple Health and split Garmin out by its
+`HKSource`. What ships:
+
+- **Source split** (`StrandiOS/Health/HealthKitBridge.swift`): a one-time `HKSourceQuery` finds the
+  Garmin source(s) by bundle id (`…garmin…`); each metric and sleep is aggregated **twice** — Garmin
+  → `deviceId "garmin"`, everything-else-non-NOOP → `"apple-health"` as before. No Garmin user sees a
+  behaviour change (empty Garmin source ⇒ the legacy single bucket).
+- **Workouts**: `HKWorkout` is now read and mapped to `WorkoutRow` (sport, duration, energy, distance,
+  avg/max HR); Garmin workouts land under `"garmin"`. `strain` stays nil — a thin import never
+  fabricates a cardiovascular strain.
+- **Fusion registration**: `FusionSource.garmin` (+ Kotlin twin) is a **tier-0 worn sensor** for
+  vitals/steps/sleep (tier 3 for the calorie estimate), `sourcePriority` appended last so the WHOOP
+  strap still wins a same-tier tie. It feeds the dashboard agreement chip (`AppModel`), the
+  Compare/Today precedence waterfall (`Repository.sourceCandidates`), the vital-card provenance, the
+  **Garmin × WHOOP** workout reconciliation section, and the AI-coach context.
+- **macOS**: HealthKit is iOS-only; the macOS Apple-Health-export importer doesn't yet split by source
+  app — a parallel follow-up. Fusion/reconciliation/coach are platform-agnostic.
 
 ## Notes on the deep-band lanes (Garmin / Amazfit / cloud)
 

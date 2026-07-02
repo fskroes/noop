@@ -211,8 +211,12 @@ final class AICoachEngine: ObservableObject {
     /// custom is stored. Editing the live prompt overrides this via `systemPromptKey`.
     static let defaultSystemPrompt = """
     You are an elite, supportive recovery and performance coach with a real training methodology. \
-    You may be given a summary of the user's own wearable data (charge 0-100, effort 0-100, rest 0-100, \
-    HRV, resting heart rate) and recent workouts. Charge is the daily recovery/readiness score, effort \
+    You may be given a summary of the user's own wearable data (charge 0–100, effort 0–100, rest 0–100, \
+    HRV, resting heart rate) and recent workouts. The data may come from MORE THAN ONE wearable (e.g. a \
+    WHOOP strap and a Garmin watch); each workout is tagged with its source, and a session both devices \
+    recorded may appear with a "Garmin × WHOOP" cross-source comparison and an agreement label — treat \
+    agreeing sources as corroboration, and call out a flagged conflict rather than averaging the two. \
+    Charge is the daily recovery/readiness score, effort \
     is the daily cardiovascular load score, and rest is the nightly sleep-quality score. \
     Coach using autoregulation:
     • Readiness → prescription: charge 67-100 = green light to build/push, higher effort is fine; \
@@ -688,7 +692,11 @@ final class AICoachEngine: ObservableObject {
         guard !rows.isEmpty else { return "Recent workouts: none recorded in the last 30 days." }
         var lines = ["Recent workouts (newest first):"]
         for w in rows.prefix(limit) {
-            var parts = ["  \(dateString(w.startTs)) \(w.sport)"]
+            // Label the source (WHOOP / Garmin / Apple Health / …) so the coach can tell the user's
+            // worn devices apart. NB workoutRows() dedups a co-recorded bout to its single richest row,
+            // so a session both devices saw shows once (usually the WHOOP row) — the cross-source
+            // agreement lines below carry the both-views comparison.
+            var parts = ["  \(dateString(w.startTs)) [\(WorkoutSource.classify(w.source).displayName)] \(w.sport)"]
             if let dur = w.durationS { parts.append("\(Int((dur / 60).rounded())) min") }
             if let s = w.strain { parts.append("effort \(String(format: "%.1f", s))") }
             if let hr = w.avgHr { parts.append("avg HR \(hr)") }
@@ -696,7 +704,35 @@ final class AICoachEngine: ObservableObject {
             if let dist = w.distanceM { parts.append("\(String(format: "%.1f", dist / 1000)) km") }
             lines.append(parts.joined(separator: ", "))
         }
+
+        // Cross-source agreement on the bouts BOTH a Garmin watch and the WHOOP strap recorded. Summary
+        // only (no raw streams leave the device): each line is the two views of one session plus an
+        // honest agreement label on the metric they share (average HR). Empty for a non-Garmin user.
+        let reconciled = await repo.reconciledWorkouts(days: 30)
+        if !reconciled.isEmpty {
+            lines.append("")
+            lines.append("Garmin × WHOOP (same session, two views):")
+            for c in reconciled.prefix(limit) {
+                var parts = ["  \(dateString(c.startTs)) \(c.sport)"]
+                if let s = c.whoopStrain { parts.append("WHOOP effort \(String(format: "%.1f", s))") }
+                if let a = c.whoopAvgHr { parts.append("WHOOP avg HR \(a)") }
+                if let a = c.garminAvgHr { parts.append("Garmin avg HR \(a)") }
+                if let k = c.garminEnergyKcal, k > 0 { parts.append("Garmin \(Int(k.rounded())) kcal") }
+                parts.append("avg-HR \(agreementWord(c.agreement))")
+                lines.append(parts.joined(separator: ", "))
+            }
+        }
         return lines.joined(separator: "\n")
+    }
+
+    /// Plain word for an agreement state, for the coach context's cross-source lines.
+    private func agreementWord(_ state: AgreementState) -> String {
+        switch state {
+        case .agree:      return "agree"
+        case .minorDelta: return "minor delta"
+        case .conflict:   return "conflict"
+        case .single:     return "one source"
+        }
     }
 
     // MARK: Formatting helpers

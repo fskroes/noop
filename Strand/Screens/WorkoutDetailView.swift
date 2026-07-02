@@ -433,6 +433,7 @@ struct WorkoutDetailView: View {
             case .manual:   return (String(localized: "Manual"), StrandPalette.statusWarning)
             case .lifting:  return (String(localized: "Lifting"), StrandPalette.zone2)
             case .activityFile: return (String(localized: "File"), StrandPalette.metricAmber)
+            case .garmin:   return (String(localized: "Garmin"), StrandPalette.zone3)
             }
         }()
         return SourceBadge("\(label)", tint: tint)

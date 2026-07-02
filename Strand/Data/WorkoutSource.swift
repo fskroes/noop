@@ -14,7 +14,7 @@ import StrandAnalytics   // WorkoutsTrace: the dedup-decision line formatter for
 /// Classification order matters: "-noop" is checked BEFORE "whoop" because the computed id
 /// "my-whoop-noop" also contains the substring "whoop".
 enum WorkoutSource: Equatable {
-    case whoop, apple, detected, manual, lifting, activityFile
+    case whoop, apple, detected, manual, lifting, activityFile, garmin
 
     /// Canonical Apple Health source id written by new imports. The early rows used the underscore
     /// spelling, so reads must accept both — see `isAppleHealth`.
@@ -27,6 +27,10 @@ enum WorkoutSource: Equatable {
         if s == "manual" { return .manual }
         if s == "lifting" { return .lifting }          // imported Hevy / Liftosaur strength session
         if s == "activity-file" { return .activityFile } // imported GPX / TCX / FIT activity file
+        // BEFORE the Apple Health checks: a Garmin workout arrives via the Apple Health bridge but is
+        // split out under source "garmin" so an overlapping WHOOP+Garmin bout can be told apart (and not
+        // silently folded into a thin Apple import). Substring match mirrors the band/whoop branches.
+        if s.contains("garmin") { return .garmin }
         if isAppleHealth(s) { return .apple }          // both spellings → Apple Health
         if s.contains("whoop") { return .whoop }
         return .apple
@@ -39,6 +43,20 @@ enum WorkoutSource: Equatable {
     static func isAppleHealth(_ source: String) -> Bool {
         let s = source.lowercased()
         return s == appleHealthSource || s == legacyAppleHealthSource
+    }
+
+    /// Human-facing source label for a workout row ("WHOOP", "Garmin", …). Used to tell co-recorded
+    /// bouts apart in the coach context and the reconciliation section. Neutral wording, no claims.
+    var displayName: String {
+        switch self {
+        case .whoop:        return "WHOOP"
+        case .garmin:       return "Garmin"
+        case .apple:        return "Apple Health"
+        case .lifting:      return "Lifting"
+        case .activityFile: return "Activity file"
+        case .detected:     return "On-device"
+        case .manual:       return "Manual"
+        }
     }
 
     /// Sport-cell text. The detector stores the machine token "detected"; show it as a neutral

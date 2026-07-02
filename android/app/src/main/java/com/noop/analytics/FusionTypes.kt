@@ -32,6 +32,12 @@ enum class FusionSource(val id: String, val displayName: String) {
     /** Mi Band / Xiaomi import — a dedicated wrist band (counts steps directly). */
     XIAOMI_BAND("xiaomi-band", "Mi Band"),
 
+    /**
+     * Garmin watch, surfaced via the Apple Health bridge under its own deviceId "garmin" — a dedicated
+     * worn sensor (real RHR/HRV/SpO₂ + its own pedometer & sleep staging).
+     */
+    GARMIN("garmin", "Garmin"),
+
     /** Nutrition CSV import (single-source passthrough — calories/macros). */
     NUTRITION_CSV("nutrition-csv", "Nutrition"),
 

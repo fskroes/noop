@@ -70,6 +70,7 @@ object MetricArbitrationPolicy {
             when (source) {
                 FusionSource.WHOOP_IMPORT -> 0   // direct dedicated sensor (R-R / PPG)
                 FusionSource.XIAOMI_BAND -> 0    // dedicated wrist PPG
+                FusionSource.GARMIN -> 0         // dedicated worn optical HR / R-R sensor
                 FusionSource.NOOP_COMPUTED -> 1  // derived on-device from raw strap streams
                 FusionSource.APPLE_HEALTH -> 2   // phone aggregate
                 FusionSource.HEALTH_CONNECT -> 2
@@ -82,6 +83,7 @@ object MetricArbitrationPolicy {
             when (source) {
                 FusionSource.WHOOP_IMPORT -> 0
                 FusionSource.XIAOMI_BAND -> 0
+                FusionSource.GARMIN -> 0         // worn skin-temp sensor
                 FusionSource.NOOP_COMPUTED -> 1
                 FusionSource.APPLE_HEALTH -> 2
                 FusionSource.HEALTH_CONNECT -> 2
@@ -93,6 +95,7 @@ object MetricArbitrationPolicy {
             // The device that ACTUALLY COUNTS steps wins; the strap only ESTIMATES from motion.
             when (source) {
                 FusionSource.XIAOMI_BAND -> 0    // wrist pedometer — counts directly
+                FusionSource.GARMIN -> 0         // watch pedometer — counts directly
                 FusionSource.APPLE_HEALTH -> 0   // phone pedometer — counts directly
                 FusionSource.HEALTH_CONNECT -> 0
                 FusionSource.WHOOP_IMPORT -> 3   // strap step estimate is a last resort
@@ -105,6 +108,7 @@ object MetricArbitrationPolicy {
             // The best STAGER wins: imported WHOOP stages > NOOP-computed stages > phone sleep buckets.
             when (source) {
                 FusionSource.WHOOP_IMPORT -> 0
+                FusionSource.GARMIN -> 0         // dedicated worn sensor with its own sleep staging
                 FusionSource.NOOP_COMPUTED -> 1
                 FusionSource.XIAOMI_BAND -> 1    // a band with its own staging, below WHOOP's
                 FusionSource.APPLE_HEALTH -> 2   // phone sleep buckets
@@ -121,6 +125,7 @@ object MetricArbitrationPolicy {
                 FusionSource.WHOOP_IMPORT -> 3
                 FusionSource.NOOP_COMPUTED -> 3
                 FusionSource.XIAOMI_BAND -> 3
+                FusionSource.GARMIN -> 3         // worn-sensor calorie estimate, like the band
                 FusionSource.NUTRITION_CSV -> 3
                 FusionSource.LOCAL_CACHE -> 3
             }
@@ -130,6 +135,7 @@ object MetricArbitrationPolicy {
             when (source) {
                 FusionSource.WHOOP_IMPORT -> 0
                 FusionSource.XIAOMI_BAND -> 0
+                FusionSource.GARMIN -> 0
                 FusionSource.NOOP_COMPUTED -> 1
                 FusionSource.APPLE_HEALTH -> 2
                 FusionSource.HEALTH_CONNECT -> 2
@@ -140,18 +146,21 @@ object MetricArbitrationPolicy {
 
     /**
      * Stable tiebreak WITHIN a tier (lower wins). Mirrors the existing precedence baked into
-     * sourceCandidates: imported WHOOP first, then NOOP-computed, then phone (Apple before Health
-     * Connect, matching the #443 ordering), then a dedicated band, then single-source, then cache.
-     * Used only when two sources land on the SAME tier, so the resolver stays deterministic.
+     * sourceCandidates: imported WHOOP first, then NOOP-computed, then Garmin (a dedicated worn watch —
+     * its direct count outranks a phone aggregate when they land on the SAME tier, e.g. a wrist step
+     * count vs the phone's), then the phone (Apple before Health Connect, matching the #443 ordering),
+     * then a dedicated band, then single-source, then cache. Used only when two sources land on the
+     * SAME tier, so the resolver stays deterministic.
      */
     fun sourcePriority(source: FusionSource): Int = when (source) {
         FusionSource.WHOOP_IMPORT -> 0
         FusionSource.NOOP_COMPUTED -> 1
-        FusionSource.APPLE_HEALTH -> 2
-        FusionSource.HEALTH_CONNECT -> 3
-        FusionSource.XIAOMI_BAND -> 4
-        FusionSource.NUTRITION_CSV -> 5
-        FusionSource.LOCAL_CACHE -> 6
+        FusionSource.GARMIN -> 2         // worn watch: beats the phone on a same-tier tie (e.g. steps)
+        FusionSource.APPLE_HEALTH -> 3
+        FusionSource.HEALTH_CONNECT -> 4
+        FusionSource.XIAOMI_BAND -> 5
+        FusionSource.NUTRITION_CSV -> 6
+        FusionSource.LOCAL_CACHE -> 7
     }
 
     /**
@@ -162,7 +171,7 @@ object MetricArbitrationPolicy {
     fun reason(metric: MetricKind, source: FusionSource): String {
         if (metric == MetricKind.STEPS &&
             (source == FusionSource.XIAOMI_BAND || source == FusionSource.APPLE_HEALTH ||
-                source == FusionSource.HEALTH_CONNECT)
+                source == FusionSource.HEALTH_CONNECT || source == FusionSource.GARMIN)
         ) {
             return "counts directly"
         }
@@ -172,6 +181,7 @@ object MetricArbitrationPolicy {
             return "step estimate"
         }
         if (metric == MetricKind.SLEEP && source == FusionSource.WHOOP_IMPORT) return "best stager"
+        if (metric == MetricKind.SLEEP && source == FusionSource.GARMIN) return "own sleep staging"
         if (metric == MetricKind.SLEEP && source == FusionSource.NOOP_COMPUTED) return "computed stages"
         if (metric == MetricKind.SLEEP &&
             (source == FusionSource.APPLE_HEALTH || source == FusionSource.HEALTH_CONNECT)

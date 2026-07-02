@@ -35,6 +35,12 @@ final class HealthKitBridge: ObservableObject {
     private let repo: Repository
     /// Source id imported HealthKit data lands under (matches `AppModel.appleDeviceId`).
     private let appleDeviceId: String
+    /// Source id Garmin-authored HealthKit data lands under, split out of the generic `apple-health`
+    /// bucket so Garmin participates in fusion as its own worn-sensor source (matches
+    /// `FusionSource.garmin.rawValue` and the `AppModel`/`Repository` "garmin" reads). A fixed literal,
+    /// not injected, because — unlike the strap's per-install `deviceId` — there is exactly one Garmin
+    /// source id across the app.
+    private let garminDeviceId = "garmin"
     /// NOOP's own strap-derived source id, read back when writing into Health.
     private let noopDeviceId: String
     /// NOOP's on-device COMPUTED daily scores (recovery/HRV/RHR/SpO₂/resp) live under the sibling
@@ -281,65 +287,116 @@ final class HealthKitBridge: ObservableObject {
         let end = Date()
         guard let start = cal.date(byAdding: .day, value: -days, to: cal.startOfDay(for: end)) else { return }
 
+        // Discover Garmin's HealthKit source(s) so its samples can be split into their OWN `garmin`
+        // bucket instead of being lumped under the generic `apple-health` source. Empty for a user
+        // without Garmin Connect → the apple pass runs exactly as before (no behaviour change).
+        let garminSrcs = await garminSources()
+        let garminPredicate: NSPredicate? = garminSrcs.isEmpty
+            ? nil : HKQuery.predicateForObjects(from: garminSrcs)
+        // The apple bucket is everything that ISN'T NOOP (handled inside `collect`) and ISN'T Garmin.
+        let applePredicate: NSPredicate? = garminPredicate
+            .map { NSCompoundPredicate(notPredicateWithSubpredicate: $0) }
+
+        // Aggregate each bucket independently over the same window, then build its store rows.
+        let appleByDay = await aggregate(start: start, end: end, restrictTo: applePredicate)
+        let garminByDay = garminPredicate == nil
+            ? nil : await aggregate(start: start, end: end, restrictTo: garminPredicate)
+
+        // Workouts: one HKWorkout read, routed per source (Garmin → its own bucket, rest → apple).
+        let workouts = await collectWorkouts(start: start, end: end, garminSources: garminSrcs)
+
+        // Persist every bucket AND write back, advancing lastSync only when the WHOLE round-trip
+        // succeeds. The read-side upserts used to be swallowed by `try?`, so a failed import (e.g. a
+        // disk-full GRDB write) dropped rows yet still cleared lastError and advanced lastSync — a
+        // false "success", and the next delta sync skipped the window. (Reimplemented from
+        // @vulnix0x4's PR #375.)
+        do {
+            try await persist(byDay: appleByDay, workouts: workouts.apple,
+                              deviceId: appleDeviceId, into: store)
+            if let garminByDay {
+                try await persist(byDay: garminByDay, workouts: workouts.garmin,
+                                  deviceId: garminDeviceId, into: store)
+            }
+            try await writeBack(whoopStore: store)
+            lastSync = Date()
+            lastError = nil
+        } catch {
+            lastError = "Apple Health sync failed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Aggregate one source bucket's quantities + sleep into per-day `DayAgg`s. `restrictTo` narrows
+    /// the read to a single source app (Garmin), or, negated, to everything-but-Garmin (the generic
+    /// apple bucket); nil reads every non-NOOP source (the legacy single-bucket behaviour). NOOP's own
+    /// write-back is always excluded inside `collect`/`collectSleep`.
+    private func aggregate(start: Date, end: Date, restrictTo: NSPredicate?) async -> [String: DayAgg] {
         var byDay: [String: DayAgg] = [:]
         func agg(_ day: String) -> DayAgg { byDay[day] ?? DayAgg() }
 
         // Quantity aggregates per day.
-        await collect(.restingHeartRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteAverage) { day, v in
+        await collect(.restingHeartRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteAverage, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.restingHr = v; byDay[day] = a
         }
-        await collect(.heartRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteAverage) { day, v in
+        await collect(.heartRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteAverage, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.avgHr = v; byDay[day] = a
         }
-        await collect(.heartRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteMax) { day, v in
+        await collect(.heartRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteMax, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.maxHr = v; byDay[day] = a
         }
-        await collect(.heartRateVariabilitySDNN, unit: .secondUnit(with: .milli), start: start, end: end, op: .discreteAverage) { day, v in
+        await collect(.heartRateVariabilitySDNN, unit: .secondUnit(with: .milli), start: start, end: end, op: .discreteAverage, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.hrv = v; byDay[day] = a
         }
-        await collect(.oxygenSaturation, unit: .percent(), start: start, end: end, op: .discreteAverage) { day, v in
+        await collect(.oxygenSaturation, unit: .percent(), start: start, end: end, op: .discreteAverage, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.spo2 = v * 100; byDay[day] = a   // 0…1 → percent
         }
-        await collect(.respiratoryRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteAverage) { day, v in
+        await collect(.respiratoryRate, unit: HKUnit.count().unitDivided(by: .minute()), start: start, end: end, op: .discreteAverage, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.respRate = v; byDay[day] = a
         }
-        await collect(.stepCount, unit: .count(), start: start, end: end, op: .cumulativeSum) { day, v in
+        await collect(.stepCount, unit: .count(), start: start, end: end, op: .cumulativeSum, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.steps = v; byDay[day] = a
         }
-        await collect(.activeEnergyBurned, unit: .kilocalorie(), start: start, end: end, op: .cumulativeSum) { day, v in
+        await collect(.activeEnergyBurned, unit: .kilocalorie(), start: start, end: end, op: .cumulativeSum, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.activeKcal = v; byDay[day] = a
         }
-        await collect(.basalEnergyBurned, unit: .kilocalorie(), start: start, end: end, op: .cumulativeSum) { day, v in
+        await collect(.basalEnergyBurned, unit: .kilocalorie(), start: start, end: end, op: .cumulativeSum, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.basalKcal = v; byDay[day] = a
         }
-        await collect(.vo2Max, unit: HKUnit(from: "ml/kg*min"), start: start, end: end, op: .discreteAverage) { day, v in
+        await collect(.vo2Max, unit: HKUnit(from: "ml/kg*min"), start: start, end: end, op: .discreteAverage, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.vo2max = v; byDay[day] = a
         }
 
-        // Body composition — READ-ONLY import under the apple-health source (#20). Weight, lean mass
-        // and BMI are point-in-time readings, so take the latest-of-day; body-fat reads fine as a
-        // daily average. Body-fat HealthKit gives a 0…1 fraction, scaled to percent like spo2 above.
-        await collect(.bodyMass, unit: .gramUnit(with: .kilo), start: start, end: end, op: .discreteMostRecent) { day, v in
+        // Body composition — READ-ONLY import (#20). Weight, lean mass and BMI are point-in-time
+        // readings, so take the latest-of-day; body-fat reads fine as a daily average. Body-fat
+        // HealthKit gives a 0…1 fraction, scaled to percent like spo2 above. (Garmin scales and
+        // syncs body comp from a connected scale too, so it splits the same way.)
+        await collect(.bodyMass, unit: .gramUnit(with: .kilo), start: start, end: end, op: .discreteMostRecent, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.weightKg = v; byDay[day] = a
         }
-        await collect(.bodyFatPercentage, unit: .percent(), start: start, end: end, op: .discreteAverage) { day, v in
+        await collect(.bodyFatPercentage, unit: .percent(), start: start, end: end, op: .discreteAverage, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.bodyFatPct = v * 100; byDay[day] = a   // 0…1 → percent
         }
-        await collect(.leanBodyMass, unit: .gramUnit(with: .kilo), start: start, end: end, op: .discreteMostRecent) { day, v in
+        await collect(.leanBodyMass, unit: .gramUnit(with: .kilo), start: start, end: end, op: .discreteMostRecent, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.leanMassKg = v; byDay[day] = a
         }
-        await collect(.bodyMassIndex, unit: .count(), start: start, end: end, op: .discreteMostRecent) { day, v in
+        await collect(.bodyMassIndex, unit: .count(), start: start, end: end, op: .discreteMostRecent, restrictTo: restrictTo) { day, v in
             var a = agg(day); a.bmi = v; byDay[day] = a
         }
 
         // Sleep minutes per day (asleep stages summed; attributed to wake day).
-        await collectSleep(start: start, end: end) { day, asleepMin, deepMin, remMin, coreMin in
+        await collectSleep(start: start, end: end, restrictTo: restrictTo) { day, asleepMin, deepMin, remMin, coreMin in
             var a = agg(day)
             a.asleepMin = asleepMin; a.deepMin = deepMin; a.remMin = remMin; a.coreMin = coreMin
             byDay[day] = a
         }
+        return byDay
+    }
 
-        // Build + upsert the store rows under the apple-health source.
+    /// Build the `AppleDaily` / `DailyMetric` / `metricSeries` rows for one bucket's per-day aggregates
+    /// and upsert them (plus that bucket's workouts) under `deviceId`. Throws so the caller can gate
+    /// `lastSync` on the whole round-trip succeeding. Used identically for the `apple-health` and the
+    /// `garmin` buckets — the rows are shape-for-shape the same, only the `deviceId` differs.
+    private func persist(byDay: [String: DayAgg], workouts: [WorkoutRow],
+                         deviceId: String, into store: WhoopStore) async throws {
         let appleRows = byDay.map { (day, a) in
             AppleDaily(day: day, steps: a.steps.map { Int($0) },
                        activeKcal: a.activeKcal, basalKcal: a.basalKcal, vo2max: a.vo2max,
@@ -353,13 +410,10 @@ final class HealthKitBridge: ObservableObject {
                         recovery: nil, strain: nil, exerciseCount: nil,
                         spo2Pct: a.spo2, skinTempDevC: nil, respRateBpm: a.respRate)
         }
-        // Flatten to the generic metricSeries the shared Apple Health screen, the Today apple-health
-        // sparklines, and the Metric Explorer read from — repo.series(key:source:"apple-health")
-        // queries ONLY metricSeries, so without this every tile/chart renders "—" after a successful
-        // sync. Reuse the importer's canonical key mapping so the keys match the macOS path exactly.
-        // Body composition (weight/body_fat/lean_mass/bmi) now reads live on iOS (#20) and flows
-        // through the same metricPoints keys as the file importer. iOS still doesn't collect
-        // awake/in-bed minutes, so those stay nil and emit no points — correct.
+        // Flatten to the generic metricSeries the shared Apple Health screen, the Today sparklines, and
+        // the Metric Explorer read from — repo.series(key:source:) queries ONLY metricSeries, so without
+        // this every tile/chart renders "—" after a successful sync. Reuse the importer's canonical key
+        // mapping so the keys match the macOS path exactly.
         let aggregates = byDay.map { (day, a) in
             AppleDailyAggregate(
                 day: day,
@@ -386,28 +440,10 @@ final class HealthKitBridge: ObservableObject {
         let points = AppleHealthAggregator.metricPoints(aggregates)
             .map { MetricPoint(day: $0.day, key: $0.key, value: $0.value) }
 
-        // Workouts the user logged in Apple Health (Apple Watch rings, gym apps, etc.). macOS already
-        // imports these from a static Health export and Android reads them from Health Connect; iOS now
-        // reads them live on-device too, so the platforms reach parity. ON-DEVICE ONLY: this is a plain
-        // HealthKit read of workouts NOOP did NOT author, never any cloud/3rd-party API. (#835)
-        let workoutRows = await collectWorkouts(start: start, end: end)
-
-        // Persist all the apple-health rows AND write back, advancing lastSync only when the WHOLE
-        // round-trip succeeds. The three read-side upserts used to be swallowed by `try?`, so a failed
-        // import (e.g. a disk-full GRDB write) dropped rows yet still cleared lastError and advanced
-        // lastSync — a false "success", and the next delta sync skipped the window. (Reimplemented
-        // from @vulnix0x4's PR #375.)
-        do {
-            try await store.upsertAppleDaily(appleRows, deviceId: appleDeviceId)
-            try await store.upsertDailyMetrics(dmRows, deviceId: appleDeviceId)
-            try await store.upsertMetricSeries(points, deviceId: appleDeviceId)
-            if !workoutRows.isEmpty { try await store.upsertWorkouts(workoutRows, deviceId: appleDeviceId) }
-            try await writeBack(whoopStore: store)
-            lastSync = Date()
-            lastError = nil
-        } catch {
-            lastError = String(localized: "Apple Health sync failed: \(error.localizedDescription)")
-        }
+        try await store.upsertAppleDaily(appleRows, deviceId: deviceId)
+        try await store.upsertDailyMetrics(dmRows, deviceId: deviceId)
+        try await store.upsertMetricSeries(points, deviceId: deviceId)
+        if !workouts.isEmpty { try await store.upsertWorkouts(workouts, deviceId: deviceId) }
     }
 
     // MARK: - Write back (NOOP → Health)
@@ -504,14 +540,15 @@ final class HealthKitBridge: ObservableObject {
     }
 
     private func collect(_ id: HKQuantityTypeIdentifier, unit: HKUnit, start: Date, end: Date,
-                         op: HKStatisticsOptions, sink: @escaping (String, Double) -> Void) async {
+                         op: HKStatisticsOptions, restrictTo: NSPredicate? = nil,
+                         sink: @escaping (String, Double) -> Void) async {
         guard let type = HKQuantityType.quantityType(forIdentifier: id) else { return }
         let cal = Calendar.current
         let anchor = cal.startOfDay(for: start)
         let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate),
             Self.notNoopAuthored,
-        ])
+        ] + (restrictTo.map { [$0] } ?? []))
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             let q = HKStatisticsCollectionQuery(quantityType: type, quantitySamplePredicate: predicate,
                                                 options: op, anchorDate: anchor,
@@ -534,13 +571,13 @@ final class HealthKitBridge: ObservableObject {
         }
     }
 
-    private func collectSleep(start: Date, end: Date,
+    private func collectSleep(start: Date, end: Date, restrictTo: NSPredicate? = nil,
                               sink: @escaping (String, Double?, Double?, Double?, Double?) -> Void) async {
         guard let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return }
         let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             HKQuery.predicateForSamples(withStart: start, end: end, options: []),
             Self.notNoopAuthored,
-        ])
+        ] + (restrictTo.map { [$0] } ?? []))
         await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
             let q = HKSampleQuery(sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
                 var asleep: [String: Double] = [:], deep: [String: Double] = [:]
@@ -568,93 +605,120 @@ final class HealthKitBridge: ObservableObject {
         }
     }
 
-    // MARK: - Workouts (#835)
+    // MARK: - Garmin source split + workouts
 
-    /// Read the workouts the user logged in Apple Health over `[start, end)` and map each to a
-    /// `WorkoutRow` under the apple-health source. ON-DEVICE ONLY: a straight HealthKit `HKWorkout` query,
-    /// no cloud or third-party API. NOOP-authored workouts are excluded (the same `notNoopAuthored`
-    /// predicate the metric reads use) so our own write-back never re-imports as "Apple Health". Mirrors
-    /// the macOS export importer and the Android Health Connect importer, which already ingest workouts,
-    /// closing the iOS gap. The upsert is idempotent on (deviceId, startTs), so re-running a sync window
-    /// refreshes rather than duplicates.
-    private func collectWorkouts(start: Date, end: Date) async -> [WorkoutRow] {
+    /// The HealthKit source(s) that belong to Garmin Connect, so Garmin samples can be split into their
+    /// own `garmin` bucket. A `HKSource` is per-app, so Garmin Connect is one source object across every
+    /// type it writes; we still probe a few representative types and union, because a source only appears
+    /// for a type it has actually saved (a user might have HR but no workouts yet). Matched by bundle id
+    /// substring (`com.garmin.connect.mobile`), case-insensitively, so a regional/relabelled Garmin
+    /// bundle still matches. Empty when the user has no Garmin data — the caller then skips the split
+    /// entirely and behaves exactly as the pre-Garmin single-bucket sync did.
+    private func garminSources() async -> Set<HKSource> {
+        var types: [HKSampleType] = []
+        for id in [HKQuantityTypeIdentifier.heartRate, .restingHeartRate, .stepCount] {
+            if let t = HKObjectType.quantityType(forIdentifier: id) { types.append(t) }
+        }
+        if let sleep = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) { types.append(sleep) }
+        types.append(HKObjectType.workoutType())
+
+        var found = Set<HKSource>()
+        for type in types {
+            let sources: Set<HKSource> = await withCheckedContinuation { cont in
+                let q = HKSourceQuery(sampleType: type, samplePredicate: nil) { _, sources, _ in
+                    cont.resume(returning: sources ?? [])
+                }
+                store.execute(q)
+            }
+            for s in sources where s.bundleIdentifier.lowercased().contains("garmin") { found.insert(s) }
+        }
+        return found
+    }
+
+    /// Read `HKWorkout` samples for the window and map each to a `WorkoutRow`, partitioned by source:
+    /// Garmin workouts (source in `garminSources`) carry `source "garmin"` for the `garmin` deviceId;
+    /// everything else (excluding NOOP's own) carries `source "apple-health"`. `strain` is always nil —
+    /// a thin import never fabricates a cardiovascular strain (matches `ActivityFileImporter` /
+    /// `LiftingImporter`). HR avg/max come from the workout's own statistics (rounded to Int per
+    /// `WorkoutRow`); energy/distance from its totals.
+    private func collectWorkouts(start: Date, end: Date,
+                                 garminSources: Set<HKSource>) async -> (apple: [WorkoutRow], garmin: [WorkoutRow]) {
         let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate),
             Self.notNoopAuthored,
         ])
-        return await withCheckedContinuation { (cont: CheckedContinuation<[WorkoutRow], Never>) in
-            let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
-            let q = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate,
-                                  limit: HKObjectQueryNoLimit, sortDescriptors: [sort]) { _, samples, _ in
-                var rows: [WorkoutRow] = []
-                for case let workout as HKWorkout in samples ?? [] {
-                    let startTs = Int(workout.startDate.timeIntervalSince1970)
-                    let endTs = max(Int(workout.endDate.timeIntervalSince1970), startTs)
-                    let duration = workout.duration > 0 ? workout.duration : Double(endTs - startTs)
-                    rows.append(WorkoutRow(
-                        startTs: startTs,
-                        endTs: endTs,
-                        sport: Self.sportName(workout.workoutActivityType),
-                        source: HealthKitBridge.appleWorkoutSource,
-                        durationS: duration,
-                        energyKcal: workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()),
-                        avgHr: nil,
-                        maxHr: nil,
-                        strain: nil,
-                        distanceM: workout.totalDistance?.doubleValue(for: .meter()),
-                        zonesJSON: nil,
-                        notes: nil))
-                }
-                cont.resume(returning: rows)
+        let samples: [HKWorkout] = await withCheckedContinuation { cont in
+            let q = HKSampleQuery(sampleType: .workoutType(), predicate: predicate,
+                                  limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, samples, _ in
+                cont.resume(returning: (samples as? [HKWorkout]) ?? [])
             }
             store.execute(q)
         }
+
+        let hrType = HKQuantityType.quantityType(forIdentifier: .heartRate)
+        let energyType = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned)
+        let hrUnit = HKUnit.count().unitDivided(by: .minute())
+
+        var apple: [WorkoutRow] = [], garmin: [WorkoutRow] = []
+        for w in samples {
+            let isGarmin = garminSources.contains(w.sourceRevision.source)
+            let avgHr = hrType.flatMap { w.statistics(for: $0)?.averageQuantity()?.doubleValue(for: hrUnit) }
+            let maxHr = hrType.flatMap { w.statistics(for: $0)?.maximumQuantity()?.doubleValue(for: hrUnit) }
+            let energy = energyType.flatMap { w.statistics(for: $0)?.sumQuantity()?.doubleValue(for: .kilocalorie()) }
+                ?? w.totalEnergyBurned?.doubleValue(for: .kilocalorie())
+            let distance = w.totalDistance?.doubleValue(for: .meter())
+            let row = WorkoutRow(
+                startTs: Int(w.startDate.timeIntervalSince1970),
+                endTs: Int(w.endDate.timeIntervalSince1970),
+                sport: HealthKitBridge.sportName(w.workoutActivityType),
+                source: isGarmin ? "garmin" : "apple-health",
+                durationS: w.duration,
+                energyKcal: energy,
+                avgHr: avgHr.map { Int($0.rounded()) },
+                maxHr: maxHr.map { Int($0.rounded()) },
+                strain: nil,
+                distanceM: (distance ?? 0) > 0 ? distance : nil,
+                zonesJSON: nil,
+                notes: nil)
+            if isGarmin { garmin.append(row) } else { apple.append(row) }
+        }
+        return (apple, garmin)
     }
 
-    /// Source tag stamped on workouts imported from Apple Health. Matches the macOS importer's
-    /// `WorkoutSource.appleHealthSource` ("apple-health") and `appleDeviceId`, so the workout list and
-    /// source filters treat an iOS-read workout exactly like a macOS-imported one.
-    static let appleWorkoutSource = "apple-health"
-
-    /// Map an `HKWorkoutActivityType` to NOOP's human sport label. Strength training routes to the
-    /// shared lifting sport so a gym session lands in the Lifting lane; anything we don't name explicitly
-    /// falls back to a generic "Workout" rather than an opaque numeric type.
-    private static func sportName(_ type: HKWorkoutActivityType) -> String {
+    /// A stable, human-readable sport label for an `HKWorkoutActivityType`. Covers the common Garmin /
+    /// Apple activities; anything unmapped falls back to a neutral "Workout" (we never invent a sport
+    /// name we can't be sure of). Labels are spaced so `WorkoutSource.displaySport` leaves them intact.
+    nonisolated static func sportName(_ type: HKWorkoutActivityType) -> String {
         switch type {
-        case .running:                    return "Running"
-        case .walking:                    return "Walking"
-        case .hiking:                     return "Hiking"
-        case .cycling:                    return "Cycling"
-        case .traditionalStrengthTraining,
-             .functionalStrengthTraining: return LiftingImporter.sport
-        case .highIntensityIntervalTraining: return "HIIT"
-        case .coreTraining:               return "Core training"
-        case .yoga:                       return "Yoga"
-        case .pilates:                    return "Pilates"
-        case .rowing:                     return "Rowing"
-        case .elliptical:                 return "Elliptical"
-        case .stairClimbing, .stairs:     return "Stairs"
-        case .jumpRope:                   return "Jump rope"
-        case .boxing, .kickboxing:        return "Boxing"
-        case .basketball:                 return "Basketball"
-        case .soccer:                     return "Soccer"
-        case .americanFootball:           return "Football"
-        case .baseball:                   return "Baseball"
-        case .badminton:                  return "Badminton"
-        case .tennis:                     return "Tennis"
-        case .tableTennis:                return "Table tennis"
-        case .volleyball:                 return "Volleyball"
-        case .squash, .racquetball:       return "Squash"
-        case .martialArts, .taiChi:       return "Martial arts"
-        case .dance, .cardioDance, .socialDance: return "Dancing"
-        case .golf:                       return "Golf"
-        case .climbing:                   return "Climbing"
-        case .downhillSkiing, .crossCountrySkiing: return "Skiing"
-        case .snowboarding:               return "Snowboarding"
-        case .swimming:                   return "Swimming"
-        case .surfingSports:              return "Surfing"
-        case .paddleSports:               return "Paddling"
-        default:                          return "Workout"
+        case .running:                  return "Running"
+        case .walking:                  return "Walking"
+        case .hiking:                   return "Hiking"
+        case .cycling:                  return "Cycling"
+        case .swimming:                 return "Swimming"
+        case .rowing:                   return "Rowing"
+        case .elliptical:               return "Elliptical"
+        case .stairClimbing, .stairs:   return "Stair Climbing"
+        case .traditionalStrengthTraining, .functionalStrengthTraining:
+                                        return "Strength Training"
+        case .highIntensityIntervalTraining:
+                                        return "HIIT"
+        case .yoga:                     return "Yoga"
+        case .pilates:                  return "Pilates"
+        case .coreTraining:             return "Core Training"
+        case .crossTraining:            return "Cross Training"
+        case .mixedCardio:              return "Cardio"
+        case .flexibility:              return "Flexibility"
+        case .cooldown:                 return "Cooldown"
+        case .tennis:                   return "Tennis"
+        case .basketball:               return "Basketball"
+        case .soccer:                   return "Soccer"
+        case .golf:                     return "Golf"
+        case .climbing:                 return "Climbing"
+        case .skatingSports:            return "Skating"
+        case .snowSports, .downhillSkiing, .crossCountrySkiing, .snowboarding:
+                                        return "Snow Sports"
+        case .paddleSports:             return "Paddling"
+        default:                        return "Workout"
         }
     }
 
