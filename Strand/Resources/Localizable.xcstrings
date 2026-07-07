@@ -129197,7 +129197,516 @@
           }
         }
       }
-    }
+    },
+    "%@ — mood %lld of 5": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ — mood %2$lld of 5"
+          }
+        }
+      }
+    },
+    "%@+ downloads so far — %lld donors.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@+ downloads so far — %2$lld donors."
+          }
+        }
+      }
+    },
+    "%lld reading%@ line up so far — not enough to read a trend yet (NOOP waits for %lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld reading%2$@ line up so far — not enough to read a trend yet (NOOP waits for %3$lld)."
+          }
+        }
+      }
+    },
+    "%lld readings used · %@ %@ association. This is your own data sitting side by side — it's not a medical finding, and it shows association, not cause.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld readings used · %2$@ %3$@ association. This is your own data sitting side by side — it's not a medical finding, and it shows association, not cause."
+          }
+        }
+      }
+    },
+    "%lld type-0x2F historical-offload frame%@ seen outside our sync — these are history (e.g. another app pulling the strap's backlog), not a live R22 stream (#494).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld type-0x2F historical-offload frame%2$@ seen outside our sync — these are history (e.g. another app pulling the strap's backlog), not a live R22 stream (#494)."
+          }
+        }
+      }
+    },
+    "A bulk markers CSV import (date, marker, value, unit) lands with the file importers in Data Sources — same as nutrition and lifting. For now, add readings one at a time above. Everything you import stays on %@.": {},
+    "A clean, shareable one-page PDF of your recovery, sleep, HRV, resting heart rate and strain over a date range. Saved on your %@ — nothing leaves the device.": {},
+    "A few more days of wear — plus the basics below — and we can show your Fitness Age.": {},
+    "A gentle evening wind-down nudge to help you reach your wake time rested.": {},
+    "A period is likely between %@ and %@ — a window, not a fixed date.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "A period is likely between %1$@ and %2$@ — a window, not a fixed date."
+          }
+        }
+      }
+    },
+    "A private window into your recovery, sleep and strain — read straight from your strap, kept only on %@.": {},
+    "A private window into your recovery, sleep and strain — read straight from your strap, kept only on this Mac.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein privater Blick auf deine Erholung, deinen Schlaf und deine Belastung — direkt vom Strap gelesen und nur auf diesem Mac gespeichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A private window into your recovery, sleep and strain — read straight from your strap, kept only on this Mac."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Личное окно с вашими показателями восстановления, сна и нагрузки — данные поступают напрямую с браслета и хранятся только на этом Mac"
+          }
+        }
+      }
+    },
+    "A read-only export of the decoded sensor streams NOOP already stores. Works on any strap — nothing is written to your device, and nothing is uploaded.": {},
+    "A shareable one-page PDF of recovery, sleep, HRV, resting HR and strain over a range — saved on your %@.": {},
+    "A sideloaded app can't sound a reliable wake alarm in the background on iOS — that needs a critical-alert permission this build doesn't have. Use your phone's built-in Clock alarm to wake. NOOP's smart wake (light-sleep detection) is available on the Android app.": {},
+    "A transparent cardiorespiratory recipe that recovers deep and REM better than the default staging. Opt-in and experimental — it only changes how already-detected nights are split into stages (detection and scores are unchanged), and the default staging stays in place if you leave this off. Takes effect on the next nights staged.": {},
+    "A wellness estimate from your habits — not a clinical biological age.": {},
+    "A WHOOP membership runs $300–480 a year, for life. NOOP does this for free — one person, no servers, no subscription.": {},
+    "Adds a simple fluid log with a daily goal that adjusts to your effort. Tap to add a sip, cup or bottle and watch a progress ring fill. On %@ only — nothing is synced.": {},
+    "After a sync, NOOP looks over your recent heart rate for a sustained, raised stretch that looks like exercise and offers to save it. It only ever suggests — nothing is saved until you tap Save, and you can dismiss any suggestion. Deliberately conservative, so the odd workout may be missed. On %@ only.": {},
+    "Answers are about the night and day leading into this morning — the same attribution a WHOOP export uses, so logged and imported days line up.": {},
+    "Any OpenAI-compatible server — Ollama, LM Studio, llama.cpp, or your own gateway. Stays on your network; nothing leaves %@.": {},
+    "Ask about your charge, effort, rest and workouts — grounded in your own numbers.": {},
+    "Ask about your recovery, strain, sleep and workouts — grounded in your own numbers.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frage nach deiner Erholung, Belastung, deinem Schlaf und deinen Workouts — basierend auf deinen eigenen Werten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about your recovery, strain, sleep and workouts — grounded in your own numbers."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашивайте о восстановлении, нагрузке, сне и тренировках — на основе ваших собственных данных."
+          }
+        }
+      }
+    },
+    "Avg HR differs by %lld bpm": {},
+    "Baselines are learned on-device over your first 14 days — until then, typical ranges apply.": {},
+    "Bonded — streaming.": {},
+    "Building — 1 window": {},
+    "Built from published methods (Nes/HUNT) on %@. It's a fitness comparison against an average peer your age — not a biological or medical age.": {},
+    "Calibrating — %lld of %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Calibrating — %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Can't connect — your strap's pairing was reset": {},
+    "Changes the Bluetooth name your WHOOP 4.0 advertises — what you see when pairing. The strap reboots to apply, so the new name appears the next time it connects. WHOOP 4.0 only.": {},
+    "Charge weighs your HRV against your personal baseline (~55%%), resting heart rate (~20%%), rest quality (~15%%), respiration (~5%%) and skin-temperature deviation (~5%%). Effort is a 0–%@ cardiovascular load from time in heart-rate zones. Rest is staged from movement and heart rate. Everything is computed here from the strap's raw data — it works for any day NOOP collected raw streams.": {},
+    "Charge, Effort and Rest — and how they differ from WHOOP.": {},
+    "Checks the project's home (GitHub) for the latest version when you tap — nothing else is sent.": {},
+    "Choose how distances, weights, heights, temperatures and Effort are shown. Your data is always stored the same way — this only changes the display.": {},
+    "Coach talks only to the server URL you set — point it at a local model (Ollama, LM Studio, llama.cpp) to keep everything on your own machine. Nothing is sent until you ask.": {},
+    "Connect your strap — Calm me is a felt rhythm on the wrist, so it needs a bonded connection.": {},
+    "Connect your strap first — the reading needs the live R-R stream.": {},
+    "Connect your strap for the felt cue — the sweep paces you with one buzz on the inhale, two on the exhale.": {},
+    "Counter ticks per step — leave at 1.0 unless your steps run high. On a WHOOP 5/MG they can run very high (10× or more), so this goes up to 30. Walk a known 1,000 steps and divide NOOP's count by the real count to get your value.": {},
+    "Day 1 — bright light %@–%@, lights-out around %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Day 1 — bright light %1$@–%2$@, lights-out around %3$@."
+          }
+        }
+      }
+    },
+    "Dumps the last 24 hours of decoded per-sample sensor streams (heart rate, R-R, motion, steps, SpO₂, skin temperature, respiration, events) to a single CSV — all on %@, nothing uploaded. Share it to help prototype and test sleep, activity and strength algorithms.": {},
+    "During quiet, still, resting windows, NOOP looks at the timing between your heartbeats (R-R intervals) and draws their Poincaré scatter. From the cloud it computes its short and long axes (SD1, SD2) and a few plain regularity numbers. Movement and noisy windows are skipped, not shown. These are transparent, published descriptive statistics — a picture of your timing, never a clinical measurement.": {},
+    "Estimate — partial data": {},
+    "Estimate from PPG-derived R-R — relaxation guidance, not a clinical reading. Your pace drifts, so we date it and you can re-measure anytime.": {},
+    "Estimate from today's effort, your typical sleep and your %lld-night recovery baseline — not a measurement. Your real Charge is scored from tomorrow's HRV when you wake.": {},
+    "Everyone has a breathing pace — usually between 4.5 and 7 breaths a minute — where the heart's rhythm swings the most with each breath. We pace you through a few candidate paces, measure how your HRV responds, and lock the one that resonates best for you.": {},
+    "Experimental wellness visualization — not a diagnosis, not an ECG, and not a medical device. It cannot detect any heart condition. Beat-to-beat variation has many ordinary, benign causes. If you feel unwell or are worried, contact a qualified professional; in an emergency, your local emergency service. Everything is computed on your device.": {},
+    "Flags accepted, but the enable sequence doesn't start a separate live stream — the deep records arrive as part of the normal history sync (#494).": {},
+    "Fused on %@. Nothing leaves it — no account, no cloud.": {},
+    "Garmin": {},
+    "Garmin × WHOOP": {},
+    "GitHub — code, releases, issues and the wiki.": {},
+    "Grab this when you report a bug — it tells me what the app saw. (The full live log is also on the Live screen.)": {},
+    "How NOOP splits a night into light / deep / REM. This is a separate, opt-in recipe — your default staging is unchanged unless you turn it on.": {},
+    "If it's saving you a subscription, a suggested $50+ — a fraction of a year of WHOOP — genuinely keeps the project alive. Anything is appreciated. Crypto only; the project stays anonymous.": {},
+    "Import a WHOOP export, Apple Health or a second band and your best-sourced record builds here — on this device.": {},
+    "Importing overwrites everything currently on %@. Your old data is kept in a side file just in case. NOOP needs a relaunch for an import to take effect. Export CSV writes a WHOOP-format zip of your days, sleeps, workouts and journal that re-imports into NOOP on Mac, iPhone, or Android — on-device computed rows are marked APPROXIMATE in its Source column; the full backup stays the lossless restore path.": {},
+    "Informational only — not medical advice.": {},
+    "It's a notebook, not a lab. NOOP lines up the numbers you enter — it doesn't test, read, or judge them. Not medical advice.": {},
+    "Keeps the detailed beat-to-beat heart-rate stream running all day and night, not just while a live screen is open, so NOOP captures much more for overnight HRV, recovery and sleep. Uses more battery — your strap streams heart rate continuously while connected.": {},
+    "Lab Book is a private notebook, not a medical service. NOOP stores and lines up the numbers you enter — it doesn't test, read, diagnose, or advise. Your records never leave %@; there's no account or cloud, so it isn't \"HIPAA-covered.\" Always rely on your doctor or pharmacist to interpret results.": {
+      "comment": "A disclaimer about the privacy and non-clinical nature of Lab Book.",
+      "isCommentAutoGenerated": true
+    },
+    "Lab Book keeps your own numbers — it doesn't test, read, or judge them, and it's not medical advice. Everything stays on %@.": {},
+    "Learning your baseline — %lld of %lld nights.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Baseline wird gelernt — %lld von %lld Nächten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learning your baseline — %lld of %lld nights."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формируем вашу норму — %lld из %lld ночей."
+          }
+        }
+      }
+    },
+    "Live HR works — free the strap to unlock buzz, alarms & sync": {},
+    "Log behaviours above — after a few days of answers, NOOP ranks how each one moves your charge, HRV and rest. Importing a WHOOP export (which includes its journal) backfills history instantly.": {},
+    "Make %@ your active strap? From now on it provides your live data. %@'s history stays exactly as it is — only new days come from %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Make %1$@ your active strap? From now on it provides your live data. %2$@'s history stays exactly as it is — only new days come from %3$@."
+          }
+        }
+      }
+    },
+    "Makes your WHOOP 5.0/MG advertise its heart rate as a standard Bluetooth HR sensor, so a Garmin (Edge/watch), Zwift or gym equipment can use it during a workout. Applied on the next connection (and immediately if connected); writes the strap's whoop_live_hr_in_adv_ind_pkt flag. Reversible. iPhone-side only — a Mac can't write to a 5/MG.": {},
+    "Mostly %@ — %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Mostly %1$@ — %2$@."
+          }
+        }
+      }
+    },
+    "Move all your NOOP data to another machine. Export saves everything — history, sleeps, workouts, settings — to a single file you can copy across; import replaces %@'s data with a backup.": {},
+    "Move all your NOOP data to another machine. Export saves everything — history, sleeps, workouts, settings — to a single file you can copy across; import replaces this Mac's data with a backup.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übertrage alle deine NOOP-Daten auf einen anderen Rechner. Der Export speichert alles — Historie, Schlafphasen, Workouts, Einstellungen — in einer einzelnen Datei, die du kopieren kannst; der Import ersetzt die Daten dieses Macs durch eine Sicherung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move all your NOOP data to another machine. Export saves everything — history, sleeps, workouts, settings — to a single file you can copy across; import replaces this Mac's data with a backup."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенесите все данные NOOP на другой компьютер. Экспорт сохраняет всё — историю, данные о сне, тренировки и настройки — в один файл, который можно скопировать на другое устройство. При импорте данные на этом Mac заменяются данными из резервной копии."
+          }
+        }
+      }
+    },
+    "No nights with sleep data yet — your ledger fills in as you wear the strap to bed.": {},
+    "No wake alarm on this device": {},
+    "No workouts yet. They come from your WHOOP and Apple Health history. Import in Data Sources to bring them in — or add one you tracked elsewhere.": {},
+    "NOOP can read a coarse menstrual-cycle phase from your nightly skin temperature — entirely on your device. It is awareness only: not contraception, not a fertility predictor, not a medical service.": {},
+    "NOOP estimates your steps from your WHOOP's motion, calibrated to your phone's step count. It's an estimate, not a step counter — a WHOOP 4.0 doesn't transmit steps.": {},
+    "NOOP gives you three daily scores — Charge, Effort and Rest — each on a 0–100 scale. They're built from your strap's raw signals using published, peer-reviewed sport science, and computed entirely on your device. They are NOT WHOOP's scores: we don't have WHOOP's private algorithms and don't pretend to. They aim at the same three questions using open science, so they'll usually track WHOOP's in direction, but won't match number-for-number — and that's the point.": {},
+    "NOOP never fills this in — it only shows back exactly what you type from your own report.": {},
+    "NOOP picks the best-sourced number and shows you where each came from. It's for wellness and curiosity — it doesn't diagnose or replace medical advice.": {},
+    "NOOP scores your charge, effort and rest itself — on-device, no cloud.": {},
+    "NOOP scores your recovery, strain and sleep itself — on-device, no cloud.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NOOP berechnet deine Erholung, Belastung und deinen Schlaf selbst — auf dem Gerät, ohne Cloud."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NOOP scores your recovery, strain and sleep itself — on-device, no cloud."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NOOP сам рассчитывает восстановление, нагрузку и показатели сна — прямо на устройстве, без облака."
+          }
+        }
+      }
+    },
+    "NOOP shows the %@ reading because it %@ for this metric — a higher-trust source here, not a verdict that the others are wrong.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "NOOP shows the %1$@ reading because it %2$@ for this metric — a higher-trust source here, not a verdict that the others are wrong."
+          }
+        }
+      }
+    },
+    "Not connected — open Live to pair.": {},
+    "Not enough clean beat data to lock a pace today — try again rested, sitting still with the strap snug. For now we'll pace you at 5.5 br/min (coherence).": {},
+    "Not enough clean beats — sit still and try again. %lld of %lld beats survived filtering (need %lld).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Not enough clean beats — sit still and try again. %1$lld of %2$lld beats survived filtering (need %3$lld)."
+          }
+        }
+      }
+    },
+    "Nothing to reclaim right now — NOOP already cleans up import scratch space automatically.": {},
+    "Notifications are off, so this can't buzz yet — turn on the master switch in Notifications to let it through.": {},
+    "Off — only your core metrics are shared, not your patterns or Lab Book.": {},
+    "On — a short summary of your strongest patterns and logged health numbers is added. Summaries only, never raw readings.": {},
+    "On — your charge, rest, HRV and workouts are shared with the provider for tailored coaching.": {},
+    "On — your recovery, sleep, HRV and workouts are shared with the provider for tailored coaching.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An — deine Erholung, dein Schlaf, deine HRV und Workouts werden für maßgeschneidertes Coaching mit dem Anbieter geteilt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On — your recovery, sleep, HRV and workouts are shared with the provider for tailored coaching."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вкл. — ваше восстановление, сон, ВСР и тренировки передаются провайдеру для персональных рекомендаций."
+          }
+        }
+      }
+    },
+    "Once NOOP has 14 nights of history, in-range compares each vital to your own baseline (approximate — not medical advice); until then, typical adult ranges apply.": {},
+    "Opens the GitHub releases page in your browser. NOOP itself makes no network connections — the macOS sandbox has no network entitlement.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet die GitHub-Releases-Seite in deinem Browser. NOOP selbst stellt keine Netzwerkverbindungen her — die macOS-Sandbox hat keine Netzwerk-Berechtigung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the GitHub releases page in your browser. NOOP itself makes no network connections — the macOS sandbox has no network entitlement."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откроет страницу релизов GitHub в браузере. Сам NOOP не устанавливает сетевые соединения — у песочницы macOS нет разрешения на доступ к сети."
+          }
+        }
+      }
+    },
+    "Optional — adds your VO₂max estimate. The Fitness Age itself doesn't need it. Measure around your middle, at the navel.": {},
+    "Optional. Add a photo for the avatar in the top-left. Stored only on %@ — NOOP is offline, so it's never uploaded.": {},
+    "Patterns in your own data — association, not cause.": {},
+    "Pick a sport — NOOP records HR, peak, average and effort from the live feed.": {},
+    "Project home and source code at noop dot fans": {},
+    "Ranked, lag-aware: which of your habits actually move your Charge — plus your personal alcohol/caffeine dose-response.": {},
+    "Recovery weighs your HRV against your personal baseline (~60%), resting heart rate (~20%), sleep performance (~15%) and respiration (~5%). Day strain is a 0–21 cardiovascular load from time in heart-rate zones. Sleep is staged from movement and heart rate. Everything is computed here from the strap's raw data — it works for any day NOOP collected raw streams.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Erholung gewichtet deine HRV gegenüber deiner persönlichen Basislinie (~60 %), die Ruheherzfrequenz (~20 %), die Schlafleistung (~15 %) und die Atmung (~5 %). Die Tagesbelastung ist eine kardiovaskuläre Last von 0–21 aus der Zeit in Herzfrequenzzonen. Der Schlaf wird aus Bewegung und Herzfrequenz in Phasen eingeteilt. Alles wird hier aus den Rohdaten des Straps berechnet — es funktioniert für jeden Tag, an dem NOOP Rohdaten erfasst hat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery weighs your HRV against your personal baseline (~60%), resting heart rate (~20%), sleep performance (~15%) and respiration (~5%). Day strain is a 0–21 cardiovascular load from time in heart-rate zones. Sleep is staged from movement and heart rate. Everything is computed here from the strap's raw data — it works for any day NOOP collected raw streams."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановление рассчитывается на основе вашей ВСР относительно личной нормы (~60%), пульса в покое (~20%), качества сна (~15%) и частоты дыхания (~5%). Дневная нагрузка — это сердечно-сосудистая нагрузка от 0 до 21, рассчитанная по времени в пульсовых зонах. Стадии сна определяются по движению и пульсу. Всё рассчитывается здесь, на основе исходных данных браслета, и работает для любого дня, когда NOOP собирал исходные потоки данных."
+          }
+        }
+      }
+    },
+    "Relaxation guidance from your own numbers — not a health alert, and not a diagnosis. Trends matter more than any single number.": {},
+    "Rhythm only looks during quiet, still, resting windows — so it needs a calm night's worth of steady beats. Once there's a clean window, the scatter and its description show here.": {},
+    "Same session, two views": {},
+    "Saves the raw capture and the strap log together as a matched pair — attach both to a protocol-mapping issue.": {},
+    "Scores still calibrating — no single day-owner yet": {},
+    "See how Charge, Effort and Rest are calculated — and how they differ from WHOOP.": {},
+    "Self-tracking, not a clinical assessment. If low mood persists, talk to a professional — you deserve support.": {},
+    "Set a wake time for specific days — a lie-in at the weekend, say. Days you leave alone use the time above.": {},
+    "Smart Alarm": {},
+    "Strap battery %lld percent%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Strap battery %1$lld percent%2$@"
+          }
+        }
+      }
+    },
+    "Tap when you're heading to bed or when you wake. Each tap is logged with the time — it doesn't change tonight's detected sleep.": {},
+    "That's normal — a paced breath often settles things when a metronome alone doesn't.": {},
+    "The strap buzzes a gentle rhythm just below your current heart rate — a felt metronome to relax toward. It trails your heart down rather than yanking it, and stops on its own.": {},
+    "These are independent approximations from a consumer strap, built on open science — not medical advice, and not WHOOP's official scores.": {},
+    "These days are excluded from the estimate (your phone's real count is shown instead) — they're here only so you can judge the estimate's accuracy.": {},
+    "This builds from the strap as it syncs. Effort and rest appear after you have worn it and slept a night. Charge needs about a week of nights to learn your baseline, or import your WHOOP export to skip the wait.": {},
+    "This is the only feature that leaves %@ — it sends a summary of your metrics to %@ using your own key. Nothing is sent until you ask.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "This is the only feature that leaves %1$@ — it sends a summary of your metrics to %2$@ using your own key. Nothing is sent until you ask."
+          }
+        }
+      }
+    },
+    "This is the only feature that leaves your Mac — it sends a summary of your metrics to %@ using your own key. Nothing is sent until you ask.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies ist die einzige Funktion, die deinen Mac verlässt — sie sendet eine Zusammenfassung deiner Metriken mit deinem eigenen Schlüssel an %@. Es wird nichts gesendet, bis du es anforderst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is the only feature that leaves your Mac — it sends a summary of your metrics to %@ using your own key. Nothing is sent until you ask."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это единственная функция, при которой данные покидают ваш Mac: она отправляет сводку ваших показателей в %@ с помощью вашего ключа. Ничего не отправляется без вашего запроса."
+          }
+        }
+      }
+    },
+    "This night scored high efficiency but very little deep or REM — more likely a staging estimate miss than a real restorative shortfall. The totals are kept as-is; read the split with care.": {},
+    "This permanently deletes everything imported from Apple Health — heart rate, HRV, sleep, steps, workouts and more. Your live strap data is untouched. This can't be undone.": {},
+    "Time in each %HRmax zone, derived from the strap's heart rate over this window — approximate.": {},
+    "Track a workout manually — records heart rate and effort until you end it.": {},
+    "Waiting for a resting heart rate — start a live reading first, or come back when you're still.": {},
+    "Warming up — keep moving to climb into Zone 1.": {},
+    "We're not seeing any motion from your strap yet. Steps are estimated from your WHOOP's banked motion history — so your strap needs to sync that history before NOOP has anything to count.": {},
+    "What Lab Book is — and isn't": {},
+    "What tracks your mood — %lld check-ins": {},
+    "When you import an Apple Health or WHOOP export, iOS hands NOOP a private copy of the file. NOOP reads it, saves your data into the health database, then deletes the copy. Older builds didn't delete every copy — this screen reclaims any that were left behind.": {},
+    "Where NOOP's on-device space is going — and a one-tap clean-up.": {},
+    "WHOOP 5/MG straps hand a fresh app only live heart rate. The official app switches on the deeper streams (high-rate HR + motion + history) by writing a set of feature flags — a sequence two independent projects have documented. With this on, the button below sends that exact sequence to your strap. Unlike everything else here it does write to the strap, but it's reversible (it only changes which data the strap chooses to emit) and is the same thing the official app does. Experimental: it may do nothing on your firmware. iPhone/Android only — a Mac can't write to a 5/MG.": {},
+    "WHOOP is NOOP's primary, fully-supported band. Other heart-rate straps are an early, in-development addition — they stream live heart rate and HRV, but not WHOOP's deeper sleep and recovery data.": {},
+    "WHOOP straps don't appear in macOS System Settings → Bluetooth. They advertise on a custom profile that only apps like NOOP can find — so there's nothing to pair there, and you shouldn't try.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WHOOP-Straps erscheinen nicht in den macOS-Systemeinstellungen → Bluetooth. Sie senden über ein eigenes Profil, das nur Apps wie NOOP finden können — dort gibt es also nichts zu koppeln, und du solltest es nicht versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WHOOP straps don't appear in macOS System Settings → Bluetooth. They advertise on a custom profile that only apps like NOOP can find — so there's nothing to pair there, and you shouldn't try."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браслеты WHOOP не отображаются в «Системных настройках» macOS → Bluetooth. Они работают через особый профиль, который видят только приложения вроде NOOP, поэтому там нечего подключать — и пытаться не нужно."
+          }
+        }
+      }
+    },
+    "WHOOP straps don't appear in your %@'s Bluetooth settings. They advertise on a custom profile that only apps like NOOP can find — so there's nothing to pair there, and you shouldn't try.": {},
+    "Your bloods, BP and body numbers — kept private, on %@.": {},
+    "Your HRV dipped while you were still — want a minute to breathe?": {},
+    "Your strap in real time — heart rate and frames as they arrive.": {
+      "extractionState": "stale",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Strap in Echtzeit — Herzfrequenz und Frames, sobald sie eintreffen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your strap in real time — heart rate and frames as they arrive."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш браслет в реальном времени — пульс и данные по мере поступления."
+          }
+        }
+      }
+    },
+    "Zoomed in — drag to pan": {}
   },
-  "version": "1.0"
+  "version": "1.1"
 }

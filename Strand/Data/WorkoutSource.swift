@@ -255,10 +255,11 @@ enum WorkoutSource: Equatable {
     }
 
     /// A short, source-only descriptor of a row for the Workouts test-mode dedup trace ("strap" / "apple" /
-    /// "detected" / "manual" / "lifting" / "activityFile"). No timestamps or free text.
+    /// "garmin" / "detected" / "manual" / "lifting" / "activityFile"). No timestamps or free text.
     static func sourceLabel(_ row: WorkoutRow) -> String {
         switch classify(row.source) {
         case .whoop:        return "strap"
+        case .garmin:       return "garmin"
         case .apple:        return "apple"
         case .detected:     return "detected"
         case .manual:       return "manual"
@@ -413,7 +414,7 @@ enum WorkoutMerge {
     static func isMergeable(_ row: WorkoutRow) -> Bool {
         switch WorkoutSource.classify(row.source) {
         case .manual, .detected: return true
-        case .whoop, .apple, .lifting, .activityFile: return false
+        case .whoop, .garmin, .apple, .lifting, .activityFile: return false
         }
     }
 
