@@ -437,6 +437,9 @@ schemes:
         - StrandTests
   NOOPiOS:
     build:
+      # The iOS scheme builds the phone app plus widget and embedded watch targets. On small Mac minis,
+      # parallel target builds can launch enough Swift frontend work to exhaust memory.
+      parallelizeBuild: false
       targets:
         NOOPiOS: all
     run:

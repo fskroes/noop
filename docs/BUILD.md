@@ -250,6 +250,19 @@ Or open the generated project and run the `NOOPiOS` scheme from Xcode:
 open Strand.xcodeproj
 ```
 
+If your Mac runs out of memory during the iOS build, use the low-memory helper. It disables target
+parallelism in the shared iOS scheme and caps Xcode compile work to one job by default:
+
+```bash
+Tools/build-ios-low-memory.sh
+```
+
+You can raise the cap on machines with more RAM:
+
+```bash
+NOOP_XCODE_JOBS=2 Tools/build-ios-low-memory.sh
+```
+
 Notes:
 
 - The `NOOPiOS` and `NOOPiOSWidgets` targets deploy to **iOS 17.0**. (The shared packages still

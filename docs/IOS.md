@@ -68,6 +68,16 @@ Prefer to build it yourself (which also grants HealthKit/widgets under your own 
 [PR #42](../../../pull/42) port onto current `main` is summarised in **"Lessons from the fold-in"**
 below.
 
+On small-memory Macs, use the low-memory build helper instead of a normal fully parallel Xcode
+build:
+
+```bash
+Tools/build-ios-low-memory.sh
+```
+
+It regenerates the project, uses the `NOOPiOS` scheme, and caps Xcode compile work to one job by
+default. Set `NOOP_XCODE_JOBS=2` if your machine has enough headroom.
+
 > 🛠️ **Signing it under your own Apple ID** (thanks @gingerbeardman for the recipe). Apple requires a
 > bundle id and an app group that are unique to *your* developer account, so for each target that has
 > them (the `NOOPiOS` app **and** the `NOOPiOSWidgets` extension):
