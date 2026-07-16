@@ -11,8 +11,8 @@ import WhoopStore
 /// against the SAME committed goldens (copied verbatim into this target's `Resources/Goldens`).
 ///
 /// Now that the batch producers live in this package, the whole import->store path is package-testable and
-/// these goldens are the cross-platform contract (the Android mirror, #3 Phase 4, ports against them). The
-/// goldens must stay byte-identical through Phase 2 and are only updated deliberately in Phase 3. No em-dashes.
+/// these goldens are the import contract. The goldens must stay byte-identical through Phase 2 and are only
+/// updated deliberately in Phase 3. No em-dashes.
 ///
 /// REGENERATING: delete the relevant `Resources/Goldens/<name>_golden.txt` and run the suite; a missing
 /// golden prints its dump to stdout between `<<<GOLDEN:name>>>` / `<<<END:name>>>` markers and fails.

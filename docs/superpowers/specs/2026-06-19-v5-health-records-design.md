@@ -212,9 +212,9 @@ This pillar carries the **highest legal sensitivity** in the app because it touc
 
 **Phase 2 — CSV import.** Generic markers CSV via `CSVParsing`; Data Sources card on all platforms.
 
-**Phase 3 — Apple Health clinical records (FHIR), iOS only.** `HKClinicalType` → `LabMarker`. Android: map Health Connect vitals (e.g. blood pressure) where present; document that FHIR clinical import is iOS-only.
+**Phase 3 — Apple Health clinical records (FHIR), iOS only.** `HKClinicalType` → `LabMarker`.
 
-**Phase 4 — PDF / photo OCR (later, opt-in, on-device).** Let a user point at a lab-report PDF or a photo and *suggest* markers to confirm. Strictly on-device OCR (Vision on Apple / ML Kit on Android), **user confirms every extracted value** before it's saved (never silent), and the disclaimer is reinforced ("we read characters off your file; we do not interpret the report"). No cloud OCR, ever — that would break the privacy contract.
+**Phase 4 — PDF / photo OCR (later, opt-in, on-device).** Let a user point at a lab-report PDF or a photo and *suggest* markers to confirm. Strictly on-device OCR (Vision on Apple), **user confirms every extracted value** before it's saved (never silent), and the disclaimer is reinforced ("we read characters off your file; we do not interpret the report"). No cloud OCR, ever — that would break the privacy contract.
 
 ---
 
@@ -225,5 +225,5 @@ This pillar carries the **highest legal sensitivity** in the app because it touc
 3. **Blood pressure modelling.** Two marker keys (systolic/diastolic) entered as a pair vs a single composite — spec picks two keys for clean correlation; confirm UI reads naturally.
 4. **Unit policy.** Which markers get a unit switcher (mmol/L↔mg/dL is clear for lipids/glucose; most others have one canonical unit)? Need the small switcher list.
 5. **Coach exposure of bloods.** Is a *second* explicit consent enough, or should Lab Book values be summarised more coarsely (e.g. "LDL trending down" rather than exact values) when sent to a third-party provider? Leaning: send trend + latest value only, never the full history, and only with the second toggle on.
-6. **OCR scope (phase 4).** Vision/ML Kit confidence threshold + the confirm-every-value flow — defer detailed design until phases 1–3 ship.
+6. **OCR scope (phase 4).** Vision confidence threshold + the confirm-every-value flow — defer detailed design until phases 1–3 ship.
 7. **Marker dictionary breadth.** ~30 markers for MVP — which 30? Draft list (lipids, glucose/HbA1c, ferritin/iron, vitamin D, B12, TSH, CRP, eGFR/creatinine, ALT/AST, BP systolic/diastolic, resting weight/body-fat/waist) — needs a final cut so we don't imply clinical completeness.
