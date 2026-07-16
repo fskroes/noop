@@ -9,9 +9,9 @@ import WhoopStore
 // The app's WhoopImporter is now a thin wrapper that parses, calls this producer, commits, and (in Import
 // test mode) emits its own trace.
 //
-// The derivation math (stress proxy, HR-zone minutes, restorative sleep) lives here as ordinary MEASURED
-// points so the golden snapshot is unchanged; Phase 3 moves it into the committer's source-agnostic
-// enrichment. No em-dashes.
+// The derivation math (stress proxy, HR-zone minutes, restorative sleep) now lives in the committer's
+// source-agnostic enrichment (`ImportEnrichment`), not here (Phase 3); this producer emits only the raw
+// MEASURED points those derivations read back off the batch, plus source-specific strength minutes. No em-dashes.
 public enum WhoopBatchProducer {
 
     /// The WHOOP CSV mapping revision, stamped into the Import test-mode parser line. Bump when this
@@ -83,52 +83,22 @@ public enum WhoopBatchProducer {
             add(day, "sleep_efficiency", c.sleepEfficiencyPct); add(day, "sleep_performance", c.sleepPerformancePct)
             add(day, "sleep_consistency", c.sleepConsistencyPct); add(day, "sleep_need_min", c.sleepNeedMin)
             add(day, "sleep_debt_min", c.sleepDebtMin)
-            if let deep = c.deepSleepDurationMin, let rem = c.remDurationMin {
-                add(day, "restorative_min", deep + rem)
-                if let asleep = c.asleepDurationMin, asleep > 0 {
-                    add(day, "restorative_pct", (deep + rem) / asleep * 100)
-                }
-            }
             if let asleep = c.asleepDurationMin, let need = c.sleepNeedMin, need > 0 {
                 add(day, "hours_vs_needed_pct", asleep / need * 100)
             }
         }
-        // Derived: a daily stress proxy from RHR (up) + HRV (down) vs the personal baseline.
-        func meanStd(_ a: [Double]) -> (Double, Double) {
-            guard !a.isEmpty else { return (0, 1) }
-            let m = a.reduce(0, +) / Double(a.count)
-            let v = a.map { ($0 - m) * ($0 - m) }.reduce(0, +) / Double(a.count)
-            return (m, max(v.squareRoot(), 0.0001))
-        }
-        let (rm, rs) = meanStd(result.cycles.compactMap(\.restingHeartRate))
-        let (hm, hs) = meanStd(result.cycles.compactMap(\.hrvMs))
-        for c in result.cycles {
-            guard let rhr = c.restingHeartRate, let hrv = c.hrvMs,
-                  let day = cycleDay(wake: c.wakeOnset, end: c.cycleEnd, start: c.cycleStart,
-                                     tzOffsetMin: c.tzOffsetMin) else { continue }
-            let z = 0.6 * ((rhr - rm) / rs) - 0.6 * ((hrv - hm) / hs)
-            add(day, "stress", max(0, min(3, 1.5 + z)))
-        }
-        // Derived: daily HR-zone minutes + strength-activity time from workouts.
-        var zoneByDay: [String: [Double]] = [:]
+        // Derived metrics (stress proxy, restorative sleep, HR-zone minutes) are no longer emitted here:
+        // Phase 3 moved that math into the committer's source-agnostic enrichment (`ImportEnrichment`), which
+        // mints them for every source carrying the raw keys. Strength-activity minutes stay a MEASURED point
+        // (it is source-specific, keyed off the WHOOP activity name, not part of the shared derived set).
         var strengthByDay: [String: Double] = [:]
         for w in result.workouts {
             guard let s = w.workoutStart, let e = w.workoutEnd else { continue }
             let day = dayString(s, tzOffsetMin: w.tzOffsetMin)
             let dur = e.timeIntervalSince(s) / 60.0
-            let zp = [w.hrZone1Pct, w.hrZone2Pct, w.hrZone3Pct, w.hrZone4Pct, w.hrZone5Pct]
-            var arr = zoneByDay[day] ?? [0, 0, 0, 0, 0]
-            for i in 0..<5 { if let p = zp[i] { arr[i] += dur * p / 100.0 } }
-            zoneByDay[day] = arr
             if let n = w.activityName?.lowercased(), n.contains("strength") || n.contains("weight") {
                 strengthByDay[day, default: 0] += dur
             }
-        }
-        for (day, a) in zoneByDay {
-            add(day, "hr_zone1_min", a[0]); add(day, "hr_zone2_min", a[1]); add(day, "hr_zone3_min", a[2])
-            add(day, "hr_zone4_min", a[3]); add(day, "hr_zone5_min", a[4])
-            add(day, "hr_zones13_min", a[0] + a[1] + a[2]); add(day, "hr_zones45_min", a[3] + a[4])
-            add(day, "hr_zones_all_min", a.reduce(0, +))
         }
         for (day, m) in strengthByDay { add(day, "strength_min", m) }
 

@@ -2,11 +2,13 @@
 # activeKcalEst | avgHrv | day | deepMin | deviceId | disturbances | efficiency | exerciseCount | lightMin | recovery | remMin | respRateBpm | restingHr | skinTempDevC | spo2Pct | steps | strain | totalSleepMin
 NULL | 65.0 | 2026-06-01 | 90.0 | oura-import | NULL | 92.0 | NULL | 230.0 | NULL | 100.0 | 14.2 | 49 | -0.2 | NULL | NULL | NULL | 420.0
 
-## metricSeries (11)
+## metricSeries (14)
 # day | deviceId | key | value
 2026-06-01 | oura-import | energy_kcal | 520.0
 2026-06-01 | oura-import | hrv | 65.0
 2026-06-01 | oura-import | ref_readiness_score | 81.0
+2026-06-01 | oura-import | restorative_min | 190.0
+2026-06-01 | oura-import | restorative_pct | 45.23809523809524
 2026-06-01 | oura-import | rhr | 49.0
 2026-06-01 | oura-import | skin_temp_dev_c | -0.2
 2026-06-01 | oura-import | sleep_deep_min | 90.0
@@ -14,6 +16,7 @@ NULL | 65.0 | 2026-06-01 | 90.0 | oura-import | NULL | 92.0 | NULL | 230.0 | NUL
 2026-06-01 | oura-import | sleep_rem_min | 100.0
 2026-06-01 | oura-import | sleep_total_min | 420.0
 2026-06-01 | oura-import | steps | 8421.0
+2026-06-01 | oura-import | stress | 1.5
 2026-06-01 | oura-import | total_kcal | 2450.0
 
 ## pairedDevice (1)

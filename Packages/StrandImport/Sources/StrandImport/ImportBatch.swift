@@ -103,6 +103,34 @@ public struct ImportBatch: Equatable {
         self.origin = origin
     }
 
+    /// Internal, non-throwing initializer that trusts its inputs (no Honest-Data re-validation). For
+    /// same-module batch-to-batch transforms - specifically the committer's enrichment - that only ADD
+    /// derived metric points to an already-valid batch, so the recovery/strain invariant, which enrichment
+    /// never touches, has already been checked at the batch's original construction.
+    private init(unchecked source: ImportSource, dailyMetrics: [DailyMetric],
+                 sleepSessions: [CachedSleepSession], metricPoints: [MetricPoint],
+                 workouts: [WorkoutRow], journal: [JournalEntry], appleDaily: [AppleDaily],
+                 origin: Origin) {
+        self.source = source
+        self.dailyMetrics = dailyMetrics
+        self.sleepSessions = sleepSessions
+        self.metricPoints = metricPoints
+        self.workouts = workouts
+        self.journal = journal
+        self.appleDaily = appleDaily
+        self.origin = origin
+    }
+
+    /// A copy of this batch with `extra` metric points appended to `metricPoints`, everything else
+    /// unchanged. The committer folds its enrichment output (Derived metrics) in through here so the
+    /// commit + trace see a single metric-points collection. Returns `self` when there is nothing to add.
+    func appendingMetricPoints(_ extra: [MetricPoint]) -> ImportBatch {
+        guard !extra.isEmpty else { return self }
+        return ImportBatch(unchecked: source, dailyMetrics: dailyMetrics, sleepSessions: sleepSessions,
+                           metricPoints: metricPoints + extra, workouts: workouts, journal: journal,
+                           appleDaily: appleDaily, origin: origin)
+    }
+
     /// Distinct local days the batch maps a daily metric for - the trace `dayDelta daysMapped` value.
     /// (A daily metric is keyed by (deviceId, day), so this is the count of distinct days it would own.)
     public var distinctDailyDays: Int { Set(dailyMetrics.map(\.day)).count }

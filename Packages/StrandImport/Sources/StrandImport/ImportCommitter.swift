@@ -11,9 +11,9 @@ import WhoopStore
 // re-committing a batch converges rather than duplicating, and a mid-commit failure returns a PARTIAL
 // report (the stages that did land) so a retry can safely resume.
 //
-// Phase 1 scope (commit 9): ordering + change-count capture + the WAL checkpoint only. No enrichment yet
-// (Derived metrics arrive in Phase 3) and no trace assembly yet (commit 10 fills `traceLines`). Nothing
-// calls this verb yet; Phase 2 migrates the importers onto it one at a time. No em-dashes.
+// The commit does three things in order: source-agnostic ENRICHMENT (Phase 3 - fold the Derived metrics in
+// as committer-internal keys, see `ImportEnrichment`), the fixed-order upserts + change-count capture, and
+// the WAL checkpoint; trace assembly (commit 10) runs strictly after, from the persisted counts. No em-dashes.
 public struct ImportCommitter {
 
     public init() {}
@@ -43,12 +43,21 @@ public struct ImportCommitter {
     /// TestCentre-gated emit does.
     @discardableResult
     public func commit(_ batch: ImportBatch, to store: WhoopStore, trace: Bool = false) async throws -> CommitReport {
-        let deviceId = batch.source.deviceId
+        // Source-agnostic enrichment (Phase 3): fold the Derived metrics (stress proxy, restorative sleep,
+        // HR-zone minutes) in as committer-internal keys BEFORE the metric-points stage, so any source
+        // carrying the raw keys gets them and the trace's rowsIn reflects what actually persists. Empty for a
+        // source that carries none, so the batch (and every existing snapshot) is unchanged.
+        let derivedPoints = ImportEnrichment.derive(from: batch)
+        let enriched = batch.appendingMetricPoints(derivedPoints)
+        let derivedKeys = Set(derivedPoints.map(\.key))
+
+        let deviceId = enriched.source.deviceId
         var written = CommitReport.Written()
 
         // Wrap a stage failure into a CommitError carrying the counts accumulated so far (a PARTIAL report).
         func partial(_ s: Stage, _ error: Error) -> CommitError {
-            CommitError(stage: s, report: CommitReport(written: written, isPartial: true), underlying: error)
+            CommitError(stage: s, report: CommitReport(written: written, derivedKeys: derivedKeys,
+                                                       isPartial: true), underlying: error)
         }
 
         // Each stage: run the upsert and record the store's reported change count, or fail with a partial
@@ -64,22 +73,22 @@ public struct ImportCommitter {
         }
 
         try await stage(.dailyMetrics, \.dailyMetrics) {
-            try await store.upsertDailyMetrics(batch.dailyMetrics, deviceId: deviceId)
+            try await store.upsertDailyMetrics(enriched.dailyMetrics, deviceId: deviceId)
         }
         try await stage(.sleepSessions, \.sleepSessions) {
-            try await store.upsertSleepSessions(batch.sleepSessions, deviceId: deviceId)
+            try await store.upsertSleepSessions(enriched.sleepSessions, deviceId: deviceId)
         }
         try await stage(.metricPoints, \.metricPoints) {
-            try await store.upsertMetricSeries(batch.metricPoints, deviceId: deviceId)
+            try await store.upsertMetricSeries(enriched.metricPoints, deviceId: deviceId)
         }
         try await stage(.journal, \.journal) {
-            try await store.upsertJournal(batch.journal, deviceId: deviceId)
+            try await store.upsertJournal(enriched.journal, deviceId: deviceId)
         }
         try await stage(.workouts, \.workouts) {
-            try await store.upsertWorkouts(batch.workouts, deviceId: deviceId)
+            try await store.upsertWorkouts(enriched.workouts, deviceId: deviceId)
         }
         try await stage(.appleDaily, \.appleDaily) {
-            try await store.upsertAppleDaily(batch.appleDaily, deviceId: deviceId)
+            try await store.upsertAppleDaily(enriched.appleDaily, deviceId: deviceId)
         }
 
         // Checkpoint the WAL so a subsequent file-level backup carries all committed data (the pre-refactor
@@ -92,9 +101,17 @@ public struct ImportCommitter {
         try? await store.checkpointWAL()
 
         return CommitReport(written: written,
-                            traceLines: trace ? makeTraceLines(for: batch, written: written) : [],
+                            traceLines: trace ? makeTraceLines(for: enriched, written: written) : [],
+                            derivedKeys: derivedKeys,
                             isPartial: false)
     }
+
+    /// The full Derived-metric key vocabulary the enrichment can mint (every `MetricKey.Derived`). Exposed
+    /// so cross-source consensus views can EXCLUDE derived series: a derived value is NOOP's own computation
+    /// from one source's raw inputs, not an independent measurement, so two sources' derived values agreeing
+    /// is not cross-source confirmation. A committed report's `derivedKeys` is the subset actually minted
+    /// for that batch; this is the closed set of everything that step could ever produce.
+    public static let derivedKeySet: Set<String> = MetricKey.derivedRawValues
 
     /// Build the Import test-mode trace for a completed commit, strictly AFTER the fact, from the batch's
     /// parse-stage counts and the store's own persisted counts. Every line goes through the shared
@@ -143,8 +160,8 @@ public struct ImportCommitter {
     }
 }
 
-/// The outcome of a commit: how many rows the store reported writing per stage, plus the trace lines
-/// (Phase 1 commit 10) and derived-key set (Phase 3) the committer will fill later.
+/// The outcome of a commit: how many rows the store reported writing per stage, the trace lines (when a
+/// trace was requested), and the derived-metric keys the enrichment minted for this batch.
 public struct CommitReport: Equatable {
 
     /// Rows the store reported changed, per stage (the summed `db.changesCount` from each upsert).
@@ -168,8 +185,9 @@ public struct CommitReport: Equatable {
     /// The Import test-mode trace lines built after commit from parsed-vs-persisted counts. Empty until
     /// commit 10 fills it (and only ever populated when a trace was requested).
     public var traceLines: [String]
-    /// The derived-metric keys the enrichment step minted. Empty until Phase 3 adds enrichment; consumers
-    /// will use it to exclude derived series from cross-source consensus views.
+    /// The derived-metric keys the enrichment step minted for THIS batch (a subset of
+    /// `ImportCommitter.derivedKeySet`; empty for a source that carries none of the raw inputs). Consumers
+    /// use it to exclude derived series from cross-source consensus views.
     public var derivedKeys: Set<String>
     /// True when a mid-commit failure stopped the run early (the counts are what DID persist).
     public var isPartial: Bool
