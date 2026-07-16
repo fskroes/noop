@@ -13,11 +13,6 @@ on:
     paths:
       - 'Packages/**'
       - '.github/workflows/swift-packages.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'Packages/**'
-      - '.github/workflows/swift-packages.yml'
   workflow_dispatch:
 
 concurrency:
