@@ -5,6 +5,9 @@ Visual map of the import→store seam introduced by
 (Import Source, ImportBatch, ImportCommitter, Derived metric, Reference metric)
 are defined in the root [`CONTEXT.md`](../CONTEXT.md).
 
+> **Rendered view:** open [`IMPORT_SEAM.html`](./IMPORT_SEAM.html) in a browser
+> for a styled, theme-aware page of the diagrams below.
+
 ## Before → after
 
 Five importers each hand-rolled the same upsert + trace choreography:

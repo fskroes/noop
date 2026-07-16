@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Import Seam Map — ImportBatch / ImportCommitter</title>
+<style>
+  :root {
+    --paper: #f3f5f7;
+    --surface: #ffffff;
+    --ink: #16202b;
+    --ink-soft: #48586a;
+    --line: #d7dee5;
+    --seam: #0d8f8f;
+    --seam-deep: #0a6d6d;
+    --amber: #b7791f;
+    --amber-soft: #f4ecdb;
+    --seam-wash: #e2f1f0;
+    --shadow: 0 1px 2px rgba(20,32,43,.05), 0 8px 28px rgba(20,32,43,.06);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0e151b;
+      --surface: #151f28;
+      --ink: #e7eef4;
+      --ink-soft: #93a4b4;
+      --line: #26333f;
+      --seam: #35c9c0;
+      --seam-deep: #6fded4;
+      --amber: #e0ad5a;
+      --amber-soft: #2a2417;
+      --seam-wash: #10262a;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.4);
+    }
+  }
+  :root[data-theme="light"] {
+    --paper: #f3f5f7; --surface: #ffffff; --ink: #16202b; --ink-soft: #48586a;
+    --line: #d7dee5; --seam: #0d8f8f; --seam-deep: #0a6d6d; --amber: #b7791f;
+    --amber-soft: #f4ecdb; --seam-wash: #e2f1f0; --shadow: 0 1px 2px rgba(20,32,43,.05), 0 8px 28px rgba(20,32,43,.06);
+  }
+  :root[data-theme="dark"] {
+    --paper: #0e151b; --surface: #151f28; --ink: #e7eef4; --ink-soft: #93a4b4;
+    --line: #26333f; --seam: #35c9c0; --seam-deep: #6fded4; --amber: #e0ad5a;
+    --amber-soft: #2a2417; --seam-wash: #10262a; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.4);
+  }
+
+  * { box-sizing: border-box; }
+  html { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; padding: clamp(1.5rem, 4vw, 4rem) clamp(1.1rem, 4vw, 2.5rem) 5rem; }
+
+  /* Header */
+  header { border-bottom: 1px solid var(--line); padding-bottom: 1.75rem; margin-bottom: 2.5rem; }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--seam);
+    display: flex; align-items: center; gap: .6rem;
+    margin: 0 0 1rem;
+  }
+  .eyebrow::before { content: ""; width: 26px; height: 2px; background: var(--seam); display: inline-block; }
+  h1 {
+    font-size: clamp(1.9rem, 5vw, 2.9rem);
+    line-height: 1.08;
+    letter-spacing: -.02em;
+    margin: 0 0 .75rem;
+    text-wrap: balance;
+    font-weight: 700;
+  }
+  h1 .thin { color: var(--ink-soft); font-weight: 400; }
+  .lede { font-size: 1.08rem; color: var(--ink-soft); max-width: 62ch; margin: 0; }
+  .lede code { font-family: var(--mono); font-size: .88em; color: var(--ink); background: var(--seam-wash); padding: .08em .38em; border-radius: 4px; }
+  .meta { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.5rem; }
+  .tag {
+    font-family: var(--mono); font-size: .74rem; letter-spacing: .02em;
+    color: var(--ink-soft); border: 1px solid var(--line); border-radius: 999px;
+    padding: .28em .8em; background: var(--surface);
+  }
+  .tag a { color: var(--seam); text-decoration: none; }
+  .tag a:hover { text-decoration: underline; }
+
+  /* Sections */
+  section { margin-top: 3rem; }
+  .sec-head { display: flex; align-items: baseline; gap: .9rem; margin-bottom: 1.25rem; }
+  .sec-num { font-family: var(--mono); font-size: .8rem; color: var(--seam); font-weight: 600; }
+  h2 { font-size: 1.3rem; letter-spacing: -.01em; margin: 0; font-weight: 650; }
+  .sec-sub { color: var(--ink-soft); font-size: .98rem; margin: .3rem 0 0; max-width: 64ch; }
+
+  /* Diagram frame */
+  .frame {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 1.25rem;
+    overflow-x: auto;
+  }
+  .frame + .frame { margin-top: 1rem; }
+  .frame-label {
+    font-family: var(--mono); font-size: .72rem; text-transform: uppercase;
+    letter-spacing: .12em; color: var(--ink-soft); margin: 0 0 .4rem .25rem;
+  }
+  .frame-label.now { color: var(--seam); }
+  .mermaid { display: flex; justify-content: center; min-width: 480px; }
+  .mermaid:not([data-processed]) { color: var(--ink-soft); font-family: var(--mono); font-size: .8rem; white-space: pre; }
+  .flow-arrow { text-align: center; color: var(--ink-soft); font-family: var(--mono); font-size: .8rem; margin: .35rem 0; letter-spacing: .1em; }
+
+  /* Guarantee cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; margin-top: 1.25rem; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+    padding: 1.15rem 1.25rem; box-shadow: var(--shadow);
+    border-top: 3px solid var(--seam);
+  }
+  .card.guard { border-top-color: var(--amber); }
+  .card h3 { margin: 0 0 .45rem; font-size: .95rem; font-family: var(--mono); letter-spacing: -.01em; }
+  .card.guard h3 { color: var(--amber); }
+  .card p { margin: 0; font-size: .92rem; color: var(--ink-soft); line-height: 1.55; }
+  .card p code { font-family: var(--mono); font-size: .86em; color: var(--ink); }
+
+  footer { margin-top: 3.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: .85rem; }
+  footer code { font-family: var(--mono); color: var(--ink); }
+  footer a { color: var(--seam); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Architecture · ADR-0001</p>
+    <h1>The Import Seam <span class="thin">— ImportBatch / ImportCommitter</span></h1>
+    <p class="lede">Five importers once hand-rolled the same upsert-and-trace choreography. ADR-0001 collapses them into pure <code>ImportBatch</code> producers and a single <code>ImportCommitter.commit(batch, to:)</code> — one honest path from any source into <code>WhoopStore</code>.</p>
+    <div class="meta">
+      <span class="tag">Import Source</span>
+      <span class="tag">ImportBatch</span>
+      <span class="tag">ImportCommitter</span>
+      <span class="tag">Derived metric</span>
+      <span class="tag">Reference metric</span>
+      <span class="tag"><a href="https://github.com/fskroes/noop/issues/3">#3 ↗</a></span>
+    </div>
+  </header>
+
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <div>
+        <h2>Before → after</h2>
+        <p class="sec-sub">The refactor replaces five shallow glue files, each writing directly to the store, with pure per-source producers that all funnel through one committer.</p>
+      </div>
+    </div>
+
+    <div class="frame">
+      <p class="frame-label was">Before — five shallow glue files</p>
+      <pre class="mermaid">
+graph LR
+    W1[WHOOP CSV importer] --> S1[(WhoopStore)]
+    O1[Wearable importer] --> S1
+    X1[Xiaomi importer] --> S1
+    A1[Apple Health import] --> S1
+    H1[Shortcut import] --> S1
+      </pre>
+    </div>
+
+    <p class="flow-arrow">▼ collapses into ▼</p>
+
+    <div class="frame">
+      <p class="frame-label now">After — pure producers, one seam</p>
+      <pre class="mermaid">
+graph LR
+    subgraph producers["Pure producers (per Import Source)"]
+        W[WHOOP CSV] --> BW["batch (whoop provenance)"]
+        O[Oura / Fitbit / Garmin] --> BO["batch (external)"]
+        X[Xiaomi band] --> BX["batch (external)"]
+        A[Apple Health export] --> BA["batch (external)"]
+        H[Shortcut payload] --> BH["batch (external)"]
+    end
+
+    BW & BO & BX & BA & BH --> IB[/"ImportBatch
+    dailyMetrics · sleepSessions · metricPoints
+    workouts · journal · appleDaily · Origin"/]
+
+    IB --> C{{"ImportCommitter.commit(batch, to: store)"}}
+
+    subgraph impl["Behind the seam (implementation)"]
+        C --> E["enrich — pure, source-agnostic
+        Derived: stress proxy, HR-zone min, restorative"]
+        E --> U["upserts, fixed order
+        + WAL checkpoint"]
+        U --> T["trace assembly
+        parsed vs persisted counts"]
+    end
+
+    U --> S[(WhoopStore
+    SQLite)]
+    T --> R["CommitReport
+    written counts · traceLines · derivedKeys"]
+      </pre>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <div>
+        <h2>What the interface guarantees</h2>
+        <p class="sec-sub">The type system enforces the contract before a single row is written — closed vocabularies, throwing initializers, and provenance-gated data.</p>
+      </div>
+    </div>
+
+    <div class="frame">
+      <pre class="mermaid">
+flowchart TB
+    MK["MetricKey — no raw-string init"] -->|"measured: closed vocabulary"| OK1[core keys]
+    MK -->|"init(reference:) always emits ref_*"| OK2["Reference metrics<br/>never recovery/strain"]
+    MK -->|"derived: committer-internal only"| OK3["Derived metrics<br/>trustworthy mark"]
+    IS["ImportSource — throwing init"] --> LG["strap loop-guard:
+    my-whoop ids rejected before any write"]
+    PV["provenance-gated batch"] --> HD["only .whoop provenance may carry
+    non-nil recovery/strain (Honest Data)"]
+      </pre>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>Fixed upsert order</h3>
+        <p>Trace is built strictly <em>after</em> commit from the store's own change counts — the trace can never disagree with what actually persisted.</p>
+      </div>
+      <div class="card">
+        <h3>Idempotent</h3>
+        <p>Re-committing a batch is safe. A mid-commit failure returns a partial report, and a retry converges.</p>
+      </div>
+      <div class="card">
+        <h3>Tested through the seam</h3>
+        <p>Golden characterization snapshots of pre-refactor output define the contract; the committer is tested against in-memory GRDB via this interface only.</p>
+      </div>
+      <div class="card guard">
+        <h3>Honest Data gate</h3>
+        <p>Only <code>.whoop</code> provenance may carry non-nil <code>recovery</code> / <code>strain</code>. Every other source is structurally barred from faking them.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Terms (Import Source, ImportBatch, ImportCommitter, Derived metric, Reference metric) are defined in the root <code>CONTEXT.md</code>. Source: <code>docs/IMPORT_SEAM.md</code> · <a href="https://github.com/fskroes/noop/issues/3">tracking #3 ↗</a>
+  </footer>
+</div>
+
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({
+    startOnLoad: true,
+    securityLevel: "strict",
+    theme: "base",
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+    themeVariables: dark
+      ? {
+          background: "#151f28",
+          primaryColor: "#10262a",
+          primaryTextColor: "#e7eef4",
+          primaryBorderColor: "#35c9c0",
+          lineColor: "#6fded4",
+          secondaryColor: "#1c2a35",
+          tertiaryColor: "#151f28",
+          clusterBkg: "#111a22",
+          clusterBorder: "#26333f",
+          fontSize: "14px",
+        }
+      : {
+          background: "#ffffff",
+          primaryColor: "#e2f1f0",
+          primaryTextColor: "#16202b",
+          primaryBorderColor: "#0d8f8f",
+          lineColor: "#0a6d6d",
+          secondaryColor: "#f4ecdb",
+          tertiaryColor: "#f7fafa",
+          clusterBkg: "#f6f9f9",
+          clusterBorder: "#d7dee5",
+          fontSize: "14px",
+        },
+  });
+</script>
+</body>
+</html>
