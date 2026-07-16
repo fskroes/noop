@@ -204,4 +204,84 @@ public actor WhoopStore {
             try Set(db.indexes(on: table).map(\.name))
         }
     }
+
+    /// Tables the golden dump never emits: only GRDB's own migration ledger, which is pure schema
+    /// bookkeeping (identical in every store, no persisted DATA). `sqlite_*` internals are filtered in
+    /// SQL. Every real data table IS dumped — including `pairedDevice` — so the snapshot can never go
+    /// blind to a table an importer starts writing; the one non-deterministic thing there (the seed
+    /// row's wall-clock timestamps) is handled by `goldenRedactedColumns`, not by dropping the table.
+    private static let goldenExcludedTables: Set<String> = ["grdb_migrations"]
+
+    /// `[table: columns]` whose values are replaced with `<redacted>` in the dump because they carry
+    /// wall-clock time, not import output. The device-registry migration SEEDS `pairedDevice` with a
+    /// `my-whoop` row whose `addedAt`/`lastSeenAt` are the instant the store was created; redacting just
+    /// those two cells keeps the row (and any row an importer might add) visible and byte-stable.
+    private static let goldenRedactedColumns: [String: Set<String>] = [
+        "pairedDevice": ["addedAt", "lastSeenAt"],
+    ]
+
+    /// A deterministic, human-readable dump of every NON-EMPTY data table, for golden
+    /// characterization snapshots of the import→store seam (#3). SQLite internals (`sqlite_*`) and
+    /// GRDB's migration ledger are excluded (see `goldenExcludedTables`); empty tables are skipped so
+    /// a future migration that only ADDS an empty table can never perturb an existing golden.
+    ///
+    /// The output depends only on the DATA persisted, never on insertion order or SQLite
+    /// rowids: tables, columns and rows are all fully sorted. Values are normalized so the
+    /// text is stable across runs and machines — wall-clock columns are redacted (see
+    /// `goldenRedactedColumns`), a string column whose value is a JSON object/array is re-serialized
+    /// with sorted keys (`JSONSerialization` does not pin key order, so a hypnogram/zones blob would
+    /// otherwise vary), doubles use their shortest round-trippable form, NULL is spelled `NULL`, and
+    /// blobs collapse to `blob(<n>B)`. Runs on the actor's executor, off the main thread.
+    public func goldenTableDumpForTest() async throws -> String {
+        try syncRead { db in
+            let tables = try String.fetchAll(db, sql: """
+                SELECT name FROM sqlite_master
+                WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+                ORDER BY name
+                """).filter { !WhoopStore.goldenExcludedTables.contains($0) }
+            var out = ""
+            for table in tables {
+                let cols = try db.columns(in: table).map(\.name).sorted()
+                let redacted = WhoopStore.goldenRedactedColumns[table] ?? []
+                let colList = cols.map { "\"\($0)\"" }.joined(separator: ", ")
+                let rows = try Row.fetchAll(
+                    db, sql: "SELECT \(colList) FROM \"\(table)\" ORDER BY \(colList)")
+                guard !rows.isEmpty else { continue }
+                out += "## \(table) (\(rows.count))\n"
+                out += "# " + cols.joined(separator: " | ") + "\n"
+                for row in rows {
+                    let vals = cols.map {
+                        redacted.contains($0) ? "<redacted>" : WhoopStore.normalizeGoldenValue(row[$0])
+                    }
+                    out += vals.joined(separator: " | ") + "\n"
+                }
+                out += "\n"
+            }
+            return out
+        }
+    }
+
+    private static func normalizeGoldenValue(_ v: DatabaseValue) -> String {
+        switch v.storage {
+        case .null: return "NULL"
+        case .int64(let i): return String(i)
+        case .double(let d): return String(d)
+        case .blob(let data): return "blob(\(data.count)B)"
+        case .string(let s): return normalizeGoldenString(s)
+        }
+    }
+
+    /// Re-serialize a JSON object/array string with sorted keys so the snapshot is stable
+    /// regardless of `JSONSerialization`'s unspecified key order; otherwise return the raw
+    /// string with newlines escaped so one value never spans lines.
+    private static func normalizeGoldenString(_ s: String) -> String {
+        if let data = s.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data),
+           obj is [Any] || obj is [String: Any],
+           let sorted = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]),
+           let sortedStr = String(data: sorted, encoding: .utf8) {
+            return sortedStr
+        }
+        return s.replacingOccurrences(of: "\n", with: "\\n")
+    }
 }

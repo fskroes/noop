@@ -1,0 +1,33 @@
+## appleDaily (2)
+# activeKcal | avgHr | basalKcal | day | deviceId | maxHr | steps | vo2max | walkingHr | weightKg
+NULL | NULL | NULL | 2024-01-01 | apple-health | NULL | NULL | NULL | NULL | NULL
+NULL | 61 | NULL | 2024-01-02 | apple-health | 61 | 1200 | NULL | NULL | 72.5
+
+## dailyMetric (2)
+# activeKcalEst | avgHrv | day | deepMin | deviceId | disturbances | efficiency | exerciseCount | lightMin | recovery | remMin | respRateBpm | restingHr | skinTempDevC | spo2Pct | steps | strain | totalSleepMin
+NULL | NULL | 2024-01-01 | NULL | apple-health | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL
+NULL | NULL | 2024-01-02 | 60.0 | apple-health | NULL | NULL | NULL | 60.0 | NULL | 0.0 | 15.8 | 58 | NULL | 97.0 | NULL | NULL | 120.0
+
+## metricSeries (13)
+# day | deviceId | key | value
+2024-01-02 | apple-health | asleep_min | 120.0
+2024-01-02 | apple-health | avg_hr | 61.0
+2024-01-02 | apple-health | awake_min | 15.0
+2024-01-02 | apple-health | core_min | 60.0
+2024-01-02 | apple-health | deep_min | 60.0
+2024-01-02 | apple-health | in_bed_min | 0.0
+2024-01-02 | apple-health | max_hr | 61.0
+2024-01-02 | apple-health | rem_min | 0.0
+2024-01-02 | apple-health | resp_rate | 15.8
+2024-01-02 | apple-health | resting_hr | 58.0
+2024-01-02 | apple-health | spo2 | 97.0
+2024-01-02 | apple-health | steps | 1200.0
+2024-01-02 | apple-health | weight | 72.5
+
+## pairedDevice (1)
+# addedAt | brand | capabilities | id | lastSeenAt | model | nickname | peripheralId | sourceKind | status
+<redacted> | WHOOP | hr,hrv,spo2,skinTemp,sleep,strainLoad | my-whoop | <redacted> | WHOOP | NULL | NULL | liveBLE | active
+
+## workout (1)
+# avgHr | deviceId | distanceM | durationS | endTs | energyKcal | maxHr | notes | source | sport | startTs | strain | zonesJSON
+NULL | apple-health | 8050.000000000001 | 2700.0 | 1704213900 | 540.0 | NULL | NULL | apple-health | Running | 1704211200 | NULL | NULL
