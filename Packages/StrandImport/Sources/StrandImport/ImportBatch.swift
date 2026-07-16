@@ -87,7 +87,7 @@ public struct ImportBatch: Equatable {
                 journal: [JournalEntry] = [],
                 appleDaily: [AppleDaily] = [],
                 origin: Origin = Origin()) throws {
-        if !source.provenance.ownsStrapPartition {
+        if !source.provenance.mayCarryNoopScores {
             for m in dailyMetrics {
                 if m.recovery != nil { throw InitError.honestDataViolation(day: m.day, field: "recovery") }
                 if m.strain != nil { throw InitError.honestDataViolation(day: m.day, field: "strain") }

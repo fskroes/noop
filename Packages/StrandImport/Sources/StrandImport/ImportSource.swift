@@ -47,9 +47,16 @@ public struct ImportSource: Hashable, Sendable {
             }
         }
 
-        /// True for the one provenance (WHOOP) that is allowed to write the strap partition and to carry
-        /// NOOP recovery/strain scores. Every other provenance is imported reference/raw data.
+        /// True for the one provenance (WHOOP) allowed to write the strap partition. Gates the loop-guard
+        /// (`ImportSource.init`): every OTHER provenance is rejected from a strap device id.
         public var ownsStrapPartition: Bool { self == .whoop }
+
+        /// True for the one provenance whose batch may carry NOOP's OWN scores (recovery/strain) on a
+        /// daily metric - the Honest-Data rule. Deliberately SEPARATE from `ownsStrapPartition` even though
+        /// both are `.whoop` today: they are two distinct invariants (where may I write vs may I claim a
+        /// NOOP score), and fusing them would let a hypothetical future strap-owning source smuggle scores
+        /// through. `ImportBatch.init` gates on THIS.
+        public var mayCarryNoopScores: Bool { self == .whoop }
     }
 
     /// The store partitions imported data must NEVER be written to - writing here is what would close the

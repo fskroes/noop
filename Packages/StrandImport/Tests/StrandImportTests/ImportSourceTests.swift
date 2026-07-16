@@ -69,4 +69,11 @@ final class ImportSourceTests: XCTestCase {
         let owners = ImportSource.Provenance.allCases.filter { $0.ownsStrapPartition }
         XCTAssertEqual(owners, [.whoop])
     }
+
+    func testOnlyWhoopMayCarryNoopScores() {
+        // The Honest-Data invariant is a SEPARATE predicate from strap-ownership (though both are .whoop
+        // today), so the two rules can never be silently fused.
+        let scored = ImportSource.Provenance.allCases.filter { $0.mayCarryNoopScores }
+        XCTAssertEqual(scored, [.whoop])
+    }
 }

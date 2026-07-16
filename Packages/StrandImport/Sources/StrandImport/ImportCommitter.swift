@@ -46,17 +46,20 @@ public struct ImportCommitter {
         let deviceId = batch.source.deviceId
         var written = CommitReport.Written()
 
-        // Each stage: run the upsert, record the store's reported change count, or wrap the failure with
-        // the counts accumulated so far. The order is fixed (dailyMetrics -> ... -> appleDaily) so two
-        // runs of the same batch always touch the store the same way.
+        // Wrap a stage failure into a CommitError carrying the counts accumulated so far (a PARTIAL report).
+        func partial(_ s: Stage, _ error: Error) -> CommitError {
+            CommitError(stage: s, report: CommitReport(written: written, isPartial: true), underlying: error)
+        }
+
+        // Each stage: run the upsert and record the store's reported change count, or fail with a partial
+        // report. The order is fixed (dailyMetrics -> ... -> appleDaily) so two runs of the same batch
+        // always touch the store the same way.
         func stage(_ s: Stage, _ keyPath: WritableKeyPath<CommitReport.Written, Int>,
                    _ op: () async throws -> Int) async throws {
             do {
                 written[keyPath: keyPath] = try await op()
             } catch {
-                throw CommitError(stage: s,
-                                  report: CommitReport(written: written, isPartial: true),
-                                  underlying: error)
+                throw partial(s, error)
             }
         }
 
@@ -85,9 +88,7 @@ public struct ImportCommitter {
         do {
             try await store.checkpointWAL()
         } catch {
-            throw CommitError(stage: .checkpoint,
-                              report: CommitReport(written: written, isPartial: true),
-                              underlying: error)
+            throw partial(.checkpoint, error)
         }
 
         return CommitReport(written: written,
@@ -97,7 +98,7 @@ public struct ImportCommitter {
 
     /// Build the Import test-mode trace for a completed commit, strictly AFTER the fact, from the batch's
     /// parse-stage counts and the store's own persisted counts. Every line goes through the shared
-    /// `ImportTrace` formatters, so the shapes are byte-identical to what the pre-refactor importers emit:
+    /// `ImportTrace` formatters, so the line GRAMMAR is byte-identical to today's output:
     ///
     ///   - a `parser=<kind> v=<n>` identity line (source kind + importer version);
     ///   - one `stage=<name> rowsIn rowsOut` line per NON-EMPTY collection, in commit order, where
@@ -108,7 +109,15 @@ public struct ImportCommitter {
     ///     collision tell.
     ///
     /// Because the counts come from the store's post-commit change counts, the trace can never claim a row
-    /// landed that didn't. `internal` (not part of the minimal public seam); pinned by string fixtures.
+    /// landed that didn't.
+    ///
+    /// The category token is the committer's own stable stage key (`dailyMetrics`, `sleepSessions`, ...),
+    /// which is deliberately source-AGNOSTIC. Each pre-refactor importer uses its OWN category labels today
+    /// (WHOOP: `cycles`/`sleeps`; Xiaomi: `days`/`sleeps`; Apple: `dailyMetric`/`appleDaily`), so there is
+    /// no single "today's" label to match from one committer. Reconciling those per-source labels (either
+    /// by threading a producer-supplied category name through, or by re-pinning the trace fixtures) is a
+    /// Phase 2 wiring decision, made when each importer migrates onto this verb; the GRAMMAR is fixed now.
+    /// `internal` (not part of the minimal public seam); pinned by string fixtures.
     func makeTraceLines(for batch: ImportBatch, written: CommitReport.Written) -> [String] {
         var lines = [ImportTrace.parserVersionLine(sourceKind: batch.source.sourceKind,
                                                    importerVersion: batch.origin.importerVersion)]
