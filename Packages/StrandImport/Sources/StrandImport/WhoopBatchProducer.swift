@@ -64,7 +64,7 @@ public enum WhoopBatchProducer {
                 restingHr: nil, avgHrv: nil, stagesJSON: json))
         }
 
-        // Generic metric series — every cycle field, keyed, for the explorer + correlations.
+        // Generic metric series: every cycle field, keyed, for the explorer + correlations.
         var points: [MetricPoint] = []
         func add(_ day: String, _ key: String, _ v: Double?) {
             if let v { points.append(MetricPoint(day: day, key: key, value: v)) }

@@ -31,7 +31,7 @@ public enum WearableBatchProducer {
             metrics.append(DailyMetric(
                 day: d.day,
                 totalSleepMin: d.totalSleepMin,
-                efficiency: d.efficiencyPct ?? sleepEfficiency(total: d.totalSleepMin, awake: d.awakeMin),
+                efficiency: d.efficiencyPct ?? SleepEfficiency.fromDailyMinutes(total: d.totalSleepMin, awake: d.awakeMin),
                 deepMin: d.deepMin,
                 remMin: d.remMin,
                 lightMin: d.lightMin,
@@ -63,13 +63,13 @@ public enum WearableBatchProducer {
             sessions.append(CachedSleepSession(
                 startTs: startTs,
                 endTs: endTs,
-                efficiency: s.efficiencyPct ?? efficiency(segs: segs, start: startTs, end: endTs),
+                efficiency: s.efficiencyPct ?? SleepEfficiency.fromSegments(segs, start: startTs, end: endTs),
                 restingHr: s.lowestHr ?? s.avgHr,   // sleeping-min HR ~ resting; falls back to avg
                 avgHrv: s.avgHrvMs,
                 stagesJSON: json))
         }
 
-        // Generic metric series — every scalar keyed for the Metric Explorer + correlations. The brand's
+        // Generic metric series: every scalar keyed for the Metric Explorer + correlations. The brand's
         // own scores go under clearly-labelled reference keys (e.g. "ref_readiness_score"), so they're
         // browseable but never mistaken for a NOOP score.
         var points: [MetricPoint] = []
@@ -108,25 +108,5 @@ public enum WearableBatchProducer {
                                        droppedRows: 0,
                                        skippedSpans: result.summary.skippedSpans,
                                        parsedCounts: result.summary.countsByCategory))
-    }
-
-    /// Asleep fraction of in-bed time, from the daily stage minutes (when the export gave no efficiency).
-    private static func sleepEfficiency(total: Double?, awake: Double?) -> Double? {
-        guard let total, total > 0 else { return nil }
-        let awake = awake ?? 0
-        let inBed = total + awake
-        return inBed > 0 ? min(100, total / inBed * 100) : nil
-    }
-
-    /// Asleep fraction from the hypnogram segments (non-wake / in-bed span).
-    private static func efficiency(segs: [[String: Any]], start: Int, end: Int) -> Double? {
-        guard end > start, !segs.isEmpty else { return nil }
-        var asleep = 0
-        for seg in segs {
-            guard let s = seg["start"] as? Int, let e = seg["end"] as? Int,
-                  let stage = seg["stage"] as? String, stage != "wake" else { continue }
-            asleep += max(0, e - s)
-        }
-        return min(100, Double(asleep) / Double(end - start) * 100)
     }
 }

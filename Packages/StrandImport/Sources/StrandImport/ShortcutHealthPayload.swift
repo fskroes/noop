@@ -72,7 +72,7 @@ public enum ShortcutHealthPayload {
         var out = Parsed()
         // Split on ANY newline via `Character.isNewline`. Critically, a CRLF (`\r\n`) is a SINGLE Swift
         // Character (extended grapheme cluster), so an `$0 == "\n" || $0 == "\r"` predicate would NOT
-        // match it — a Windows/Shortcuts CRLF-terminated payload would then glue the line ending onto the
+        // match it: a Windows/Shortcuts CRLF-terminated payload would then glue the line ending onto the
         // next record's kind field ("\r\nW" != "W") and silently DROP that valid record. `isNewline`
         // matches CR, LF and the CRLF grapheme. Trim newlines too (not just spaces) as belt-and-braces.
         for raw in text.split(whereSeparator: { $0.isNewline }) {
@@ -126,7 +126,7 @@ public enum ShortcutHealthPayload {
     }
 
     /// A strict `yyyy-MM-dd` shape check (the store keys on the day string; a garbage key would
-    /// scatter rows). Calendar-validity is not enforced — the importer never date-maths the key.
+    /// scatter rows). Calendar-validity is not enforced: the importer never date-maths the key.
     public static func isValidDay(_ s: String) -> Bool {
         let parts = s.split(separator: "-")
         guard parts.count == 3,
@@ -138,8 +138,8 @@ public enum ShortcutHealthPayload {
     // MARK: - Parsed → store rows
 
     /// Map the parsed days into the same three store shapes the `export.zip` importer writes
-    /// (`AppleDaily`, `DailyMetric`, generic `MetricPoint`).
-    public static func appleDailyRows(_ days: [Day]) -> [AppleDaily] {
+    /// (`AppleDaily`, `DailyMetric`, generic `MetricPoint`). Internal: only `makeBatch` consumes these.
+    static func appleDailyRows(_ days: [Day]) -> [AppleDaily] {
         days.map { d in
             AppleDaily(day: d.day, steps: d.steps, activeKcal: d.activeKcal, basalKcal: nil,
                        vo2max: d.vo2max, avgHr: d.avgHr, maxHr: nil, walkingHr: nil,
@@ -147,7 +147,7 @@ public enum ShortcutHealthPayload {
         }
     }
 
-    public static func dailyMetricRows(_ days: [Day]) -> [DailyMetric] {
+    static func dailyMetricRows(_ days: [Day]) -> [DailyMetric] {
         days.map { d in
             DailyMetric(day: d.day,
                         totalSleepMin: d.asleepMin, efficiency: nil,
@@ -158,7 +158,7 @@ public enum ShortcutHealthPayload {
         }
     }
 
-    public static func metricPointRows(_ days: [Day]) -> [MetricPoint] {
+    static func metricPointRows(_ days: [Day]) -> [MetricPoint] {
         var out: [MetricPoint] = []
         for d in days {
             func add(_ key: String, _ v: Double?) { if let v { out.append(MetricPoint(day: d.day, key: key, value: v)) } }
@@ -174,7 +174,7 @@ public enum ShortcutHealthPayload {
         return out
     }
 
-    public static func workoutRows(_ workouts: [Workout], source: String) -> [WorkoutRow] {
+    static func workoutRows(_ workouts: [Workout], source: String) -> [WorkoutRow] {
         workouts.map { w in
             WorkoutRow(startTs: w.startTs, endTs: w.endTs, sport: w.sport,
                        source: source,

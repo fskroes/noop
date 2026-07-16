@@ -32,7 +32,7 @@ public enum AppleHealthBatchProducer {
                        weightKg: d.weightKg)
         }
 
-        // Recovery-relevant subset into dailyMetric (recovery/strain are nil — Apple doesn't compute them).
+        // Recovery-relevant subset into dailyMetric (recovery/strain are nil; Apple doesn't compute them).
         let dm = daily.map { d in
             DailyMetric(day: d.day,
                         totalSleepMin: d.asleepMin, efficiency: nil,

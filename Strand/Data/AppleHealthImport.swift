@@ -16,7 +16,7 @@ enum AppleHealthImport {
     @discardableResult
     static func importExport(url: URL, into store: WhoopStore, deviceId: String,
                              trace: (@Sendable ([String]) -> Void)? = nil) async throws -> ImportSummary {
-        // retainRawSamples:false — a multi-year export is millions of HealthSample
+        // retainRawSamples:false: a multi-year export is millions of HealthSample
         // structs (hundreds of MB to >1 GB); iOS jetsam-kills the app if we hold
         // them all (issue #355). The importer folds them into per-day aggregates
         // incrementally and drops the raw array; the aggregator consumes the

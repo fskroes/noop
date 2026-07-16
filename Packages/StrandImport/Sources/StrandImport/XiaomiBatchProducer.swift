@@ -23,7 +23,7 @@ public enum XiaomiBatchProducer {
             metrics.append(DailyMetric(
                 day: d.day,
                 totalSleepMin: d.totalSleepMin,
-                efficiency: sleepEfficiency(total: d.totalSleepMin, awake: d.awakeMin),
+                efficiency: SleepEfficiency.fromDailyMinutes(total: d.totalSleepMin, awake: d.awakeMin),
                 deepMin: d.deepMin,
                 remMin: d.remMin,
                 lightMin: d.lightMin,
@@ -53,13 +53,13 @@ public enum XiaomiBatchProducer {
             sessions.append(CachedSleepSession(
                 startTs: startTs,
                 endTs: endTs,
-                efficiency: efficiency(segs: segs, start: startTs, end: endTs),
+                efficiency: SleepEfficiency.fromSegments(segs, start: startTs, end: endTs),
                 restingHr: s.minHr,            // band's sleeping-min HR ~ resting
                 avgHrv: nil,
                 stagesJSON: json))
         }
 
-        // Generic metric series — every scalar keyed, for the Metric Explorer + correlations.
+        // Generic metric series: every scalar keyed, for the Metric Explorer + correlations.
         var points: [MetricPoint] = []
         func add(_ day: String, _ key: String, _ v: Double?) {
             if let v { points.append(MetricPoint(day: day, key: key, value: v)) }
@@ -105,25 +105,5 @@ public enum XiaomiBatchProducer {
         case .light: return "light"
         case .awake, .awakeInBed, .unknown: return "wake"
         }
-    }
-
-    /// Asleep fraction of in-bed time, from the daily stage minutes.
-    private static func sleepEfficiency(total: Double?, awake: Double?) -> Double? {
-        guard let total, total > 0 else { return nil }
-        let awake = awake ?? 0
-        let inBed = total + awake
-        return inBed > 0 ? min(100, total / inBed * 100) : nil
-    }
-
-    /// Asleep fraction from the hypnogram segments (non-wake / in-bed span).
-    private static func efficiency(segs: [[String: Any]], start: Int, end: Int) -> Double? {
-        guard end > start, !segs.isEmpty else { return nil }
-        var asleep = 0
-        for seg in segs {
-            guard let s = seg["start"] as? Int, let e = seg["end"] as? Int,
-                  let stage = seg["stage"] as? String, stage != "wake" else { continue }
-            asleep += max(0, e - s)
-        }
-        return min(100, Double(asleep) / Double(end - start) * 100)
     }
 }

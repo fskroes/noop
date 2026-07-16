@@ -84,12 +84,12 @@ public struct ImportCommitter {
 
         // Checkpoint the WAL so a subsequent file-level backup carries all committed data (the pre-refactor
         // Shortcut path did this by hand; it now belongs to the one committer). A no-op on an in-memory
-        // (non-WAL) store.
-        do {
-            try await store.checkpointWAL()
-        } catch {
-            throw partial(.checkpoint, error)
-        }
+        // (non-WAL) store. BEST-EFFORT (`try?`), matching every pre-refactor call site (the inline Shortcut
+        // checkpoint and AppModel's post-import checkpoints were all `try?`): the data has already
+        // persisted, and the WAL is durable and will checkpoint later, so a truncate hiccup must NOT fail an
+        // otherwise-successful import. `.checkpoint` therefore never surfaces in a CommitError; it stays a
+        // Stage case only to name the final step in the fixed pipeline order.
+        try? await store.checkpointWAL()
 
         return CommitReport(written: written,
                             traceLines: trace ? makeTraceLines(for: batch, written: written) : [],
