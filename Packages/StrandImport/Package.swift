@@ -24,6 +24,9 @@ let package = Package(
         ]),
         .testTarget(name: "StrandImportTests", dependencies: [
             "StrandImport",
+            // The ImportCommitter tests (#3, Phase 1) drive a real in-memory WhoopStore through the
+            // committer interface, and the ImportBatch tests build store-shaped rows (DailyMetric, …).
+            "WhoopStore",
             .product(name: "GRDB", package: "GRDB.swift"),
         ], resources: [
             .copy("Resources"),
