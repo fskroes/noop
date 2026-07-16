@@ -1,5 +1,6 @@
 import Foundation
 import WhoopStore
+import StrandImport
 
 /// PR #581 — HealthKit-free Apple Health **import** for sideloaded iOS installs. The mirror of the
 /// #155 export (`ShortcutHealthExport`): a free (7-day) signing identity can't carry the HealthKit
@@ -246,13 +247,30 @@ enum ShortcutHealthImport {
 
     // MARK: - Ingest
 
-    /// Decode → parse → upsert into `store` under `targetSource`. Returns a typed outcome. Rejects any
+    /// Map the parsed payload into the neutral `ImportBatch` the committer persists, under `source`. The
+    /// strap loop-guard is now a construction-time invariant of `ImportSource` (throws on a strap id), so
+    /// the "never write imported data back onto the strap" rule holds for this path too, not just the
+    /// belt-and-braces check in `ingest`. The Shortcut payload carries no NOOP scores (recovery/strain are
+    /// nil), so the `.shortcut` provenance clears the Honest-Data gate.
+    static func makeBatch(from parsed: Parsed, source: String) throws -> ImportBatch {
+        let importSource = try ImportSource(provenance: .shortcut, deviceId: source)
+        return try ImportBatch(
+            source: importSource,
+            dailyMetrics: dailyMetricRows(parsed.days),
+            metricPoints: metricPointRows(parsed.days),
+            workouts: workoutRows(parsed.workouts),
+            appleDaily: appleDailyRows(parsed.days))
+    }
+
+    /// Decode → parse → commit into `store` under `targetSource` via the single `ImportCommitter` (which
+    /// owns the upsert ordering and the WAL checkpoint #590). Returns a typed outcome. Rejects any
     /// caller-supplied source that targets the strap (loop guard). Does NOT refresh the dashboard — the
     /// caller (AppModel) does, matching the file-import path.
     @discardableResult
     static func ingest(url: URL, into store: WhoopStore,
                        targetSource source: String = ShortcutHealthImport.targetSource) async -> Outcome {
-        // Loop guard: never write to the strap source, or the export would re-emit imported rows.
+        // Loop guard: never write to the strap source, or the export would re-emit imported rows. This also
+        // pins the target to the Apple Health source (ImportSource alone would allow any non-strap id).
         guard !forbiddenSources.contains(source), source == targetSource else {
             return .rejected("Import target must be the Apple Health source, not the strap.")
         }
@@ -264,15 +282,8 @@ enum ShortcutHealthImport {
         let parsed = parse(text)
         guard !parsed.isEmpty else { return .nothingToImport }
         do {
-            if !parsed.days.isEmpty {
-                try await store.upsertAppleDaily(appleDailyRows(parsed.days), deviceId: source)
-                try await store.upsertDailyMetrics(dailyMetricRows(parsed.days), deviceId: source)
-                try await store.upsertMetricSeries(metricPointRows(parsed.days), deviceId: source)
-            }
-            if !parsed.workouts.isEmpty {
-                try await store.upsertWorkouts(workoutRows(parsed.workouts), deviceId: source)
-            }
-            try? await store.checkpointWAL()   // a Shortcut import can still be sizeable (#590)
+            let batch = try makeBatch(from: parsed, source: source)
+            try await ImportCommitter().commit(batch, to: store)
             return .imported(days: parsed.days.count, workouts: parsed.workouts.count)
         } catch {
             return .rejected("Import failed: \(error.localizedDescription)")
