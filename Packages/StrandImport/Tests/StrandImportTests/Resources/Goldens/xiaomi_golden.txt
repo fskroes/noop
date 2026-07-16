@@ -1,0 +1,24 @@
+## dailyMetric (1)
+# activeKcalEst | avgHrv | day | deepMin | deviceId | disturbances | efficiency | exerciseCount | lightMin | recovery | remMin | respRateBpm | restingHr | skinTempDevC | spo2Pct | steps | strain | totalSleepMin
+NULL | NULL | 2025-03-22 | NULL | xiaomi-band | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 58 | NULL | 97.0 | NULL | NULL | NULL
+
+## metricSeries (10)
+# day | deviceId | key | value
+2025-03-22 | xiaomi-band | avg_hr | 71.0
+2025-03-22 | xiaomi-band | distance_m | 6123.0
+2025-03-22 | xiaomi-band | energy_kcal | 312.0
+2025-03-22 | xiaomi-band | max_hr | 142.0
+2025-03-22 | xiaomi-band | min_hr | 55.0
+2025-03-22 | xiaomi-band | rhr | 58.0
+2025-03-22 | xiaomi-band | spo2 | 97.0
+2025-03-22 | xiaomi-band | stand_count | 9.0
+2025-03-22 | xiaomi-band | steps | 8421.0
+2025-03-22 | xiaomi-band | stress | 34.0
+
+## pairedDevice (1)
+# addedAt | brand | capabilities | id | lastSeenAt | model | nickname | peripheralId | sourceKind | status
+<redacted> | WHOOP | hr,hrv,spo2,skinTemp,sleep,strainLoad | my-whoop | <redacted> | WHOOP | NULL | NULL | liveBLE | active
+
+## sleepSession (1)
+# avgHrv | deviceId | efficiency | endTs | motionJSON | restingHr | sleepStateJSON | stagesJSON | startTs | startTsAdjusted | userEdited
+NULL | xiaomi-band | 11.170212765957446 | 1752740880 | NULL | 53 | NULL | [{"end":1752720180,"stage":"deep","start":1752718320},{"end":1752720600,"stage":"light","start":1752720180},{"end":1752720840,"stage":"rem","start":1752720600},{"end":1752720960,"stage":"wake","start":1752720840}] | 1752718320 | NULL | 0

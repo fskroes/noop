@@ -2,14 +2,16 @@ import Foundation
 import WhoopStore
 import StrandImport
 
-/// Maps a parsed + aggregated Apple Health export into the on-device store under its own
-/// source id ("apple-health"), so it sits BESIDE Whoop for the per-source pages and cross-source
-/// consensus. Populates appleDaily, dailyMetric, the generic metricSeries, and workouts.
+/// Thin app wrapper over the Apple Health import->store path: parse + aggregate the export, map it into an
+/// `ImportBatch` via the package `AppleHealthBatchProducer`, commit it through the single `ImportCommitter`,
+/// and (in Import test mode) emit the appleDaily/dailyMetric/workouts trace from the committer's honest
+/// post-commit counts. Data lands under its own source id ("apple-health") beside WHOOP.
+///
+/// Phase 2 (#3): the mapping now lives in StrandImport so the whole path is package-testable. No em-dashes.
 enum AppleHealthImport {
 
-    /// The Apple Health mapping revision, stamped into the Import test-mode parser line. Bump when this
-    /// importer's aggregate->store mapping changes.
-    static let importerVersion = 1
+    /// The Apple Health mapping revision (forwarded from the package producer).
+    static let importerVersion = AppleHealthBatchProducer.importerVersion
 
     @discardableResult
     static func importExport(url: URL, into store: WhoopStore, deviceId: String,
@@ -17,10 +19,11 @@ enum AppleHealthImport {
         // retainRawSamples:false — a multi-year export is millions of HealthSample
         // structs (hundreds of MB to >1 GB); iOS jetsam-kills the app if we hold
         // them all (issue #355). The importer folds them into per-day aggregates
-        // incrementally and drops the raw array; `aggregate` consumes the
+        // incrementally and drops the raw array; the aggregator consumes the
         // pre-folded `sampleDailies`.
         let result = try ImportCoordinator().importAppleHealth(from: url, retainRawSamples: false)
-        let batch = try makeBatch(from: result, deviceId: deviceId)
+        let batch = try AppleHealthBatchProducer.makeBatch(from: result, deviceId: deviceId,
+                                                           workoutSource: WorkoutSource.appleHealthSource)
 
         // The single write path: fixed upsert order + honest per-stage change counts + WAL checkpoint.
         let report = try await ImportCommitter().commit(batch, to: store)
@@ -43,60 +46,5 @@ enum AppleHealthImport {
         }
 
         return result.summary
-    }
-
-    /// Pure producer: aggregate a parsed Apple Health export and map it into the neutral `ImportBatch` the
-    /// committer persists (appleDaily + dailyMetric + generic metricSeries + workouts). recovery/strain are
-    /// never set (Apple doesn't compute them).
-    static func makeBatch(from result: AppleHealthImportResult, deviceId: String) throws -> ImportBatch {
-        let daily = AppleHealthAggregator.aggregate(result)
-
-        // Apple-specific daily aggregates (steps/energy/vo2/hr/weight).
-        let appleRows = daily.map { d in
-            AppleDaily(day: d.day,
-                       steps: d.steps.map { Int($0) },
-                       activeKcal: d.activeKcal, basalKcal: d.basalKcal, vo2max: d.vo2max,
-                       avgHr: d.avgHr.map { Int($0.rounded()) },
-                       maxHr: d.maxHr.map { Int($0.rounded()) },
-                       walkingHr: d.walkingHr.map { Int($0.rounded()) },
-                       weightKg: d.weightKg)
-        }
-
-        // Recovery-relevant subset into dailyMetric (recovery/strain are nil — Apple doesn't compute them).
-        let dm = daily.map { d in
-            DailyMetric(day: d.day,
-                        totalSleepMin: d.asleepMin, efficiency: nil,
-                        deepMin: d.deepMin, remMin: d.remMin, lightMin: d.coreMin,
-                        disturbances: nil,
-                        restingHr: d.restingHr.map { Int($0.rounded()) },
-                        avgHrv: d.hrvSDNN, recovery: nil, strain: nil, exerciseCount: nil,
-                        spo2Pct: d.spo2Pct, skinTempDevC: nil, respRateBpm: d.respRate)
-        }
-
-        // Everything, generically, for the metric explorer.
-        let points = AppleHealthAggregator.metricPoints(daily)
-            .map { MetricPoint(day: $0.day, key: $0.key, value: $0.value) }
-
-        // Workouts.
-        let workouts = result.workouts.map { w in
-            WorkoutRow(startTs: Int(w.start.timeIntervalSince1970),
-                       endTs: Int(w.end.timeIntervalSince1970),
-                       sport: w.activityType, source: WorkoutSource.appleHealthSource,
-                       durationS: w.durationS, energyKcal: w.energyKcal,
-                       avgHr: nil, maxHr: nil, strain: nil,
-                       distanceM: w.distanceM, zonesJSON: nil, notes: nil)
-        }
-
-        let source = try ImportSource(provenance: .appleHealth, deviceId: deviceId)
-        return try ImportBatch(
-            source: source,
-            dailyMetrics: dm,
-            metricPoints: points,
-            workouts: workouts,
-            appleDaily: appleRows,
-            origin: ImportBatch.Origin(importerVersion: importerVersion,
-                                       droppedRows: 0,
-                                       skippedSpans: result.summary.skippedSpans,
-                                       parsedCounts: result.summary.countsByCategory))
     }
 }
