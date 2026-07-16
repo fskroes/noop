@@ -1,0 +1,147 @@
+import Foundation
+import WhoopStore
+
+// ImportCommitter.swift - the single write path from an ImportBatch into the on-device store (#3,
+// ADR-0001). There is exactly one committer; every Import Source commits through this one verb.
+//
+// This is the "didn't save" glue (#601 / #749) made testable and uniform. The five importers each
+// hand-rolled the upsert-then-count choreography, subtly divergently; the committer does it ONCE, in a
+// fixed order, capturing the store's own reported change counts so a later trace can never disagree with
+// what actually persisted. Upserts are idempotent (ON CONFLICT ... DO UPDATE, keyed by natural key), so
+// re-committing a batch converges rather than duplicating, and a mid-commit failure returns a PARTIAL
+// report (the stages that did land) so a retry can safely resume.
+//
+// Phase 1 scope (commit 9): ordering + change-count capture + the WAL checkpoint only. No enrichment yet
+// (Derived metrics arrive in Phase 3) and no trace assembly yet (commit 10 fills `traceLines`). Nothing
+// calls this verb yet; Phase 2 migrates the importers onto it one at a time. No em-dashes.
+public struct ImportCommitter {
+
+    public init() {}
+
+    /// The stages of a commit, in the fixed order they run. Named so a partial-failure report can say
+    /// exactly where a commit stopped.
+    public enum Stage: String, Equatable, Sendable, CaseIterable {
+        case dailyMetrics
+        case sleepSessions
+        case metricPoints
+        case journal
+        case workouts
+        case appleDaily
+        case checkpoint
+    }
+
+    /// Commit `batch` into `store`, writing every collection under the batch's source partition in the
+    /// fixed `Stage` order, then checkpointing the WAL. Returns a `CommitReport` of the rows the store
+    /// reported writing per stage. Throws `CommitError` carrying a PARTIAL report if any stage fails - the
+    /// earlier stages have already persisted (each upsert is its own transaction, matching today's
+    /// behaviour), so the partial counts are real and a retry converges via the idempotent upserts.
+    @discardableResult
+    public func commit(_ batch: ImportBatch, to store: WhoopStore) async throws -> CommitReport {
+        let deviceId = batch.source.deviceId
+        var written = CommitReport.Written()
+
+        // Each stage: run the upsert, record the store's reported change count, or wrap the failure with
+        // the counts accumulated so far. The order is fixed (dailyMetrics -> ... -> appleDaily) so two
+        // runs of the same batch always touch the store the same way.
+        func stage(_ s: Stage, _ keyPath: WritableKeyPath<CommitReport.Written, Int>,
+                   _ op: () async throws -> Int) async throws {
+            do {
+                written[keyPath: keyPath] = try await op()
+            } catch {
+                throw CommitError(stage: s,
+                                  report: CommitReport(written: written, isPartial: true),
+                                  underlying: error)
+            }
+        }
+
+        try await stage(.dailyMetrics, \.dailyMetrics) {
+            try await store.upsertDailyMetrics(batch.dailyMetrics, deviceId: deviceId)
+        }
+        try await stage(.sleepSessions, \.sleepSessions) {
+            try await store.upsertSleepSessions(batch.sleepSessions, deviceId: deviceId)
+        }
+        try await stage(.metricPoints, \.metricPoints) {
+            try await store.upsertMetricSeries(batch.metricPoints, deviceId: deviceId)
+        }
+        try await stage(.journal, \.journal) {
+            try await store.upsertJournal(batch.journal, deviceId: deviceId)
+        }
+        try await stage(.workouts, \.workouts) {
+            try await store.upsertWorkouts(batch.workouts, deviceId: deviceId)
+        }
+        try await stage(.appleDaily, \.appleDaily) {
+            try await store.upsertAppleDaily(batch.appleDaily, deviceId: deviceId)
+        }
+
+        // Checkpoint the WAL so a subsequent file-level backup carries all committed data (the pre-refactor
+        // Shortcut path did this by hand; it now belongs to the one committer). A no-op on an in-memory
+        // (non-WAL) store.
+        do {
+            try await store.checkpointWAL()
+        } catch {
+            throw CommitError(stage: .checkpoint,
+                              report: CommitReport(written: written, isPartial: true),
+                              underlying: error)
+        }
+
+        return CommitReport(written: written, isPartial: false)
+    }
+}
+
+/// The outcome of a commit: how many rows the store reported writing per stage, plus the trace lines
+/// (Phase 1 commit 10) and derived-key set (Phase 3) the committer will fill later.
+public struct CommitReport: Equatable {
+
+    /// Rows the store reported changed, per stage (the summed `db.changesCount` from each upsert).
+    public struct Written: Equatable {
+        public var dailyMetrics: Int = 0
+        public var sleepSessions: Int = 0
+        public var metricPoints: Int = 0
+        public var journal: Int = 0
+        public var workouts: Int = 0
+        public var appleDaily: Int = 0
+
+        public init() {}
+
+        /// Total rows written across every stage.
+        public var total: Int {
+            dailyMetrics + sleepSessions + metricPoints + journal + workouts + appleDaily
+        }
+    }
+
+    public var written: Written
+    /// The Import test-mode trace lines built after commit from parsed-vs-persisted counts. Empty until
+    /// commit 10 fills it (and only ever populated when a trace was requested).
+    public var traceLines: [String]
+    /// The derived-metric keys the enrichment step minted. Empty until Phase 3 adds enrichment; consumers
+    /// will use it to exclude derived series from cross-source consensus views.
+    public var derivedKeys: Set<String>
+    /// True when a mid-commit failure stopped the run early (the counts are what DID persist).
+    public var isPartial: Bool
+
+    public init(written: Written = Written(), traceLines: [String] = [],
+                derivedKeys: Set<String> = [], isPartial: Bool = false) {
+        self.written = written
+        self.traceLines = traceLines
+        self.derivedKeys = derivedKeys
+        self.isPartial = isPartial
+    }
+}
+
+/// A commit that failed partway. `report` is the PARTIAL report (its `isPartial` is true) with the counts
+/// for the stages that DID persist; `stage` is where it stopped; `underlying` is the store error.
+public struct CommitError: Error, CustomStringConvertible {
+    public let stage: ImportCommitter.Stage
+    public let report: CommitReport
+    public let underlying: Error
+
+    public init(stage: ImportCommitter.Stage, report: CommitReport, underlying: Error) {
+        self.stage = stage
+        self.report = report
+        self.underlying = underlying
+    }
+
+    public var description: String {
+        "ImportCommitter failed at stage \(stage.rawValue): \(underlying) (partial report: \(report.written.total) rows written)"
+    }
+}
