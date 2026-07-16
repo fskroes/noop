@@ -20,6 +20,41 @@ enum WearableImporter {
     static func importExport(url: URL, into store: WhoopStore,
                              trace: (@Sendable ([String]) -> Void)? = nil) async throws -> WearableImportResult {
         let result = try ImportCoordinator().importWearableExport(from: url)
+        let batch = try makeBatch(from: result)
+
+        // The single write path: fixed upsert order + honest per-stage change counts + WAL checkpoint.
+        let report = try await ImportCommitter().commit(batch, to: store)
+
+        // Import & Data Ingest test mode: emit the per-stage / reject / day-delta trace iff the mode is on.
+        // The counts come from the committer's report, so emission changes nothing saved and the trace can
+        // never disagree with what persisted.
+        if let trace {
+            trace([
+                ImportTrace.parserVersionLine(sourceKind: result.brand.dataSourceKind, importerVersion: importerVersion),
+                ImportTrace.stageLine(category: "days", rowsIn: batch.dailyMetrics.count, rowsOut: report.written.dailyMetrics),
+                ImportTrace.stageLine(category: "sleeps", rowsIn: batch.sleepSessions.count, rowsOut: report.written.sleepSessions),
+                // The Oura/Fitbit/Garmin parser drops unusable rows upstream in StrandImport; the app map
+                // keeps every day/sleep, so the reject signal at this seam is the day-delta below.
+                ImportTrace.rejectLine(droppedRows: batch.origin.droppedRows, skippedSpans: batch.origin.skippedSpans),
+                ImportTrace.dayDeltaLine(category: "days", daysMapped: batch.distinctDailyDays, daysPersisted: report.written.dailyMetrics),
+            ])
+        }
+
+        return result
+    }
+
+    /// The import provenance for a wearable brand (drives the store partition guard + trace source-kind).
+    private static func provenance(for brand: WearableBrand) -> ImportSource.Provenance {
+        switch brand {
+        case .oura:   return .oura
+        case .fitbit: return .fitbit
+        case .garmin: return .garmin
+        }
+    }
+
+    /// Pure producer: map a parsed Oura/Fitbit/Garmin export into the neutral `ImportBatch` the committer
+    /// persists. A brand's own scores stay under REFERENCE metric keys; `recovery`/`strain` are never set.
+    static func makeBatch(from result: WearableImportResult) throws -> ImportBatch {
         let deviceId = result.brand.sourceId
 
         // Day rollups → DailyMetric. HRV/recovery/respiration that the export lacks stay nil; NOOP
@@ -43,8 +78,6 @@ enum WearableImporter {
                 skinTempDevC: d.skinTempDevC,
                 respRateBpm: d.respRateBpm))   // imported night resp now reaches the day rollup (#17)
         }
-        // Capture the rows the store actually wrote (summed SQLite changes) for the Import test mode.
-        let metricsWritten = try await store.upsertDailyMetrics(metrics, deviceId: deviceId)
 
         // Sleep sessions → CachedSleepSession. Oura/Garmin give duration breakdowns without a per-segment
         // hypnogram, so those sessions carry no stage JSON (we never synthesize a fake one); Fitbit's
@@ -68,7 +101,6 @@ enum WearableImporter {
                 avgHrv: s.avgHrvMs,
                 stagesJSON: json))
         }
-        let sessionsWritten = try await store.upsertSleepSessions(sessions, deviceId: deviceId)
 
         // Generic metric series — every scalar keyed for the Metric Explorer + correlations. The brand's
         // own scores go under clearly-labelled reference keys (e.g. "ref_readiness_score"), so they're
@@ -96,25 +128,19 @@ enum WearableImporter {
             add(d.day, "ref_readiness_score", d.readinessScore.map(Double.init))
             add(d.day, "ref_sleep_score", d.sleepScore.map(Double.init))
         }
-        try await store.upsertMetricSeries(points, deviceId: deviceId)
 
-        // Import & Data Ingest test mode: emit the per-stage / reject / day-delta trace iff the mode is on.
-        // The numbers are the import's own parsed + persisted counts, so emission changes nothing saved.
-        if let trace {
-            let daysMapped = Set(result.days.map { $0.day }).count
-            let lines: [String] = [
-                ImportTrace.parserVersionLine(sourceKind: result.brand.dataSourceKind, importerVersion: importerVersion),
-                ImportTrace.stageLine(category: "days", rowsIn: result.days.count, rowsOut: metricsWritten),
-                ImportTrace.stageLine(category: "sleeps", rowsIn: sessions.count, rowsOut: sessionsWritten),
-                // The Oura/Fitbit/Garmin parser drops unusable rows upstream in StrandImport; the app map
-                // keeps every day/sleep, so the reject signal at this seam is the day-delta below.
-                ImportTrace.rejectLine(droppedRows: 0, skippedSpans: result.summary.skippedSpans),
-                ImportTrace.dayDeltaLine(category: "days", daysMapped: daysMapped, daysPersisted: metricsWritten),
-            ]
-            trace(lines)
-        }
-
-        return result
+        // The Oura/Fitbit/Garmin parser drops unusable rows upstream; the app map keeps every day/sleep,
+        // so droppedRows at this seam is 0 (the reject signal is the trace day-delta).
+        let source = try ImportSource(provenance: provenance(for: result.brand), deviceId: deviceId)
+        return try ImportBatch(
+            source: source,
+            dailyMetrics: metrics,
+            sleepSessions: sessions,
+            metricPoints: points,
+            origin: ImportBatch.Origin(importerVersion: importerVersion,
+                                       droppedRows: 0,
+                                       skippedSpans: result.summary.skippedSpans,
+                                       parsedCounts: result.summary.countsByCategory))
     }
 
     /// Asleep fraction of in-bed time, from the daily stage minutes (when the export gave no efficiency).
