@@ -4,6 +4,14 @@ import StrandImport
 
 /// Maps a parsed Whoop CSV export into the on-device WhoopStore tables the UI reads
 /// (dailyMetric + sleepSession), so importing lights up the full history immediately.
+///
+/// Phase 2 (#3): the mapping is now a pure `WhoopImportResult -> ImportBatch` producer (`makeBatch`),
+/// and the single `ImportCommitter` owns the write path (upsert ordering, change-count capture, WAL
+/// checkpoint). The Import test-mode trace still carries WHOOP's own category labels ("cycles"/"sleeps"/
+/// "workouts") but is now built from the committer's honest post-commit counts, so it can never claim a
+/// row landed that didn't. The derivation math (stress proxy, HR-zone minutes, restorative sleep) stays
+/// here as ordinary measured points so the golden snapshot is unchanged; Phase 3 moves it into the
+/// committer's source-agnostic enrichment. No em-dashes.
 enum WhoopImporter {
 
     /// The WHOOP CSV mapping revision, stamped into the Import test-mode parser line. Bump when this
@@ -14,7 +22,27 @@ enum WhoopImporter {
     static func importExport(url: URL, into store: WhoopStore, deviceId: String,
                              trace: (@Sendable ([String]) -> Void)? = nil) async throws -> ImportSummary {
         let result = try ImportCoordinator().importWhoopExport(from: url)
+        let batch = try makeBatch(from: result, deviceId: deviceId)
 
+        // The single write path: fixed upsert order + honest per-stage change counts + WAL checkpoint.
+        let report = try await ImportCommitter().commit(batch, to: store)
+
+        // Import & Data Ingest test mode (Test Centre): emit the per-stage / reject / day-delta trace iff
+        // the mode is on. The caller passes a non-nil `trace` ONLY when TestCentre.active(.dataImport), so
+        // nothing here runs when the mode is off (zero cost). The counts come from the committer's report
+        // (the rows the store reported writing), so emitting them changes nothing about what was saved and
+        // the trace can never disagree with what persisted. No raw cell value or file name is in any line.
+        if let trace {
+            trace(traceLines(batch: batch, report: report))
+        }
+
+        return result.summary
+    }
+
+    /// Pure producer: map a parsed WHOOP export into the neutral `ImportBatch` the committer persists.
+    /// Every store row this importer used to build inline is built here instead; nothing is written. The
+    /// batch's `Origin` carries the parse-vs-map drop count and the importer version the trace reads back.
+    static func makeBatch(from result: WhoopImportResult, deviceId: String) throws -> ImportBatch {
         // physiological_cycles → DailyMetric (one row per sleep-to-sleep day)
         var metrics: [DailyMetric] = []
         for c in result.cycles {
@@ -57,12 +85,6 @@ enum WhoopImporter {
                 efficiency: s.sleepEfficiencyPct,
                 restingHr: nil, avgHrv: nil, stagesJSON: json))
         }
-
-        // Capture the rows the store ACTUALLY wrote (summed SQLite changes) so the Import test mode can
-        // report mapped-vs-persisted per stage. Capturing the existing return value changes nothing about
-        // what is saved; the calls, their order and their effect are identical with the trace on or off.
-        let metricsWritten = try await store.upsertDailyMetrics(metrics, deviceId: deviceId)
-        let sessionsWritten = try await store.upsertSleepSessions(sessions, deviceId: deviceId)
 
         // Generic metric series — every cycle field, keyed, for the explorer + correlations.
         var points: [MetricPoint] = []
@@ -131,7 +153,6 @@ enum WhoopImporter {
             add(day, "hr_zones_all_min", a.reduce(0, +))
         }
         for (day, m) in strengthByDay { add(day, "strength_min", m) }
-        try await store.upsertMetricSeries(points, deviceId: deviceId)
 
         // Journal behaviours → correlation insights.
         let journal: [JournalEntry] = result.journal.compactMap { j in
@@ -144,7 +165,6 @@ enum WhoopImporter {
                                 answeredYes: (j.answer ?? "").lowercased() == "true",
                                 notes: j.notes)
         }
-        try await store.upsertJournal(journal, deviceId: deviceId)
 
         // Workouts.
         let workouts: [WorkoutRow] = result.workouts.compactMap { w in
@@ -161,40 +181,44 @@ enum WhoopImporter {
                               strain: WhoopExportImporter.effortFromImportedDayStrain(w.activityStrain), distanceM: w.distanceMeters,
                               zonesJSON: zjson, notes: nil)
         }
-        let workoutsWritten = try await store.upsertWorkouts(workouts, deviceId: deviceId)
 
-        // Import & Data Ingest test mode (Test Centre): emit the per-stage / reject / day-delta trace iff
-        // the mode is on. The caller passes a non-nil `trace` ONLY when TestCentre.active(.dataImport), so
-        // nothing here runs when the mode is off (zero cost). The numbers are the SAME ones the import just
-        // produced (parsed counts + the rows the store reported writing), so emitting them changes nothing
-        // about what was saved. No raw cell value or file name is in any of these lines.
-        if let trace {
-            let c = result.summary.countsByCategory
-            // Per-stage rowsIn is the rows actually HANDED to the store (after the app's mapping drops), so
-            // rowsOut < rowsIn isolates the STORE-write delta - the day-owner-collision / "didn't save" tell
-            // (#601 / #749) - rather than conflating it with the parser/map drop, which the reject line owns.
-            // dailyMetric is keyed by (deviceId, day), so metrics.count == the mapped distinct days.
-            let daysMapped = Set(metrics.map { $0.day }).count
-            // Rows the PARSER produced but the app map then dropped (a cycle with no cycleStart, a non-nap
-            // sleep with no onset/wake, a workout with no start/end): the genuine ingest reject count.
-            let parsedCycles = c["cycles"] ?? 0
-            let parsedSleeps = c["sleeps"] ?? 0
-            let parsedWorkouts = c["workouts"] ?? 0
-            let droppedInMap = max(0, parsedCycles - metrics.count)
-                + max(0, parsedSleeps - sessions.count)
-                + max(0, parsedWorkouts - workouts.count)
-            let lines: [String] = [
-                ImportTrace.parserVersionLine(sourceKind: .whoopExport, importerVersion: importerVersion),
-                ImportTrace.stageLine(category: "cycles", rowsIn: metrics.count, rowsOut: metricsWritten),
-                ImportTrace.stageLine(category: "sleeps", rowsIn: sessions.count, rowsOut: sessionsWritten),
-                ImportTrace.stageLine(category: "workouts", rowsIn: workouts.count, rowsOut: workoutsWritten),
-                ImportTrace.rejectLine(droppedRows: droppedInMap, skippedSpans: result.summary.skippedSpans),
-                ImportTrace.dayDeltaLine(category: "cycles", daysMapped: daysMapped, daysPersisted: metricsWritten),
-            ]
-            trace(lines)
-        }
+        // Rows the PARSER produced but this map then dropped (a cycle with no wake day, a non-nap sleep
+        // with no onset/wake, a workout with no start/end): the genuine ingest reject count, carried on the
+        // Origin for the trace's reject line. Per-stage rowsIn stays the rows actually HANDED to the store
+        // (below), so rowsOut < rowsIn isolates the STORE-write delta (#601 / #749) rather than the map drop.
+        let c = result.summary.countsByCategory
+        let droppedInMap = max(0, (c["cycles"] ?? 0) - metrics.count)
+            + max(0, (c["sleeps"] ?? 0) - sessions.count)
+            + max(0, (c["workouts"] ?? 0) - workouts.count)
 
-        return result.summary
+        let source = try ImportSource(provenance: .whoop, deviceId: deviceId)
+        return try ImportBatch(
+            source: source,
+            dailyMetrics: metrics,
+            sleepSessions: sessions,
+            metricPoints: points,
+            workouts: workouts,
+            journal: journal,
+            origin: ImportBatch.Origin(importerVersion: importerVersion,
+                                       droppedRows: droppedInMap,
+                                       skippedSpans: result.summary.skippedSpans,
+                                       parsedCounts: c))
+    }
+
+    /// Build the WHOOP Import test-mode trace from the batch's parse-stage counts and the committer's
+    /// honest post-commit counts. Keeps today's WHOOP category labels ("cycles"/"sleeps"/"workouts") so
+    /// the output is byte-identical to the pre-Phase-2 importer; only the SOURCE of the persisted counts
+    /// moved (from hand-rolled per-stage capture to the one committer's report).
+    private static func traceLines(batch: ImportBatch, report: CommitReport) -> [String] {
+        // dailyMetric is keyed by (deviceId, day), so metrics.count == the mapped distinct days.
+        [
+            ImportTrace.parserVersionLine(sourceKind: .whoopExport, importerVersion: importerVersion),
+            ImportTrace.stageLine(category: "cycles", rowsIn: batch.dailyMetrics.count, rowsOut: report.written.dailyMetrics),
+            ImportTrace.stageLine(category: "sleeps", rowsIn: batch.sleepSessions.count, rowsOut: report.written.sleepSessions),
+            ImportTrace.stageLine(category: "workouts", rowsIn: batch.workouts.count, rowsOut: report.written.workouts),
+            ImportTrace.rejectLine(droppedRows: batch.origin.droppedRows, skippedSpans: batch.origin.skippedSpans),
+            ImportTrace.dayDeltaLine(category: "cycles", daysMapped: batch.distinctDailyDays, daysPersisted: report.written.dailyMetrics),
+        ]
     }
 
     /// The NOOP day a WHOOP cycle belongs to: the local calendar day you WOKE. See
