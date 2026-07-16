@@ -35,8 +35,14 @@ public struct ImportCommitter {
     /// reported writing per stage. Throws `CommitError` carrying a PARTIAL report if any stage fails - the
     /// earlier stages have already persisted (each upsert is its own transaction, matching today's
     /// behaviour), so the partial counts are real and a retry converges via the idempotent upserts.
+    ///
+    /// When `trace` is true, the report's `traceLines` are built AFTER the commit from the batch's
+    /// parse-stage counts and the store's own persisted counts, using the shared `ImportTrace` formatters
+    /// (so a shared report reads identically to the pre-refactor importers' Import test-mode output). When
+    /// false (the default) no trace is assembled and the import path pays nothing, exactly as today's
+    /// TestCentre-gated emit does.
     @discardableResult
-    public func commit(_ batch: ImportBatch, to store: WhoopStore) async throws -> CommitReport {
+    public func commit(_ batch: ImportBatch, to store: WhoopStore, trace: Bool = false) async throws -> CommitReport {
         let deviceId = batch.source.deviceId
         var written = CommitReport.Written()
 
@@ -84,7 +90,47 @@ public struct ImportCommitter {
                               underlying: error)
         }
 
-        return CommitReport(written: written, isPartial: false)
+        return CommitReport(written: written,
+                            traceLines: trace ? makeTraceLines(for: batch, written: written) : [],
+                            isPartial: false)
+    }
+
+    /// Build the Import test-mode trace for a completed commit, strictly AFTER the fact, from the batch's
+    /// parse-stage counts and the store's own persisted counts. Every line goes through the shared
+    /// `ImportTrace` formatters, so the shapes are byte-identical to what the pre-refactor importers emit:
+    ///
+    ///   - a `parser=<kind> v=<n>` identity line (source kind + importer version);
+    ///   - one `stage=<name> rowsIn rowsOut` line per NON-EMPTY collection, in commit order, where
+    ///     `rowsIn` is the rows handed to the store and `rowsOut` is the rows it reported writing (so a
+    ///     gap isolates the store-write "didn't save" delta, #601 / #749);
+    ///   - a `rejects droppedRows skippedSpans` line from the batch's Origin;
+    ///   - a `dayDelta` line for the daily stage (distinct days mapped vs persisted), the day-owner-
+    ///     collision tell.
+    ///
+    /// Because the counts come from the store's post-commit change counts, the trace can never claim a row
+    /// landed that didn't. `internal` (not part of the minimal public seam); pinned by string fixtures.
+    func makeTraceLines(for batch: ImportBatch, written: CommitReport.Written) -> [String] {
+        var lines = [ImportTrace.parserVersionLine(sourceKind: batch.source.sourceKind,
+                                                   importerVersion: batch.origin.importerVersion)]
+        let stages: [(Stage, Int, Int)] = [
+            (.dailyMetrics, batch.dailyMetrics.count, written.dailyMetrics),
+            (.sleepSessions, batch.sleepSessions.count, written.sleepSessions),
+            (.metricPoints, batch.metricPoints.count, written.metricPoints),
+            (.journal, batch.journal.count, written.journal),
+            (.workouts, batch.workouts.count, written.workouts),
+            (.appleDaily, batch.appleDaily.count, written.appleDaily),
+        ]
+        for (stage, rowsIn, rowsOut) in stages where rowsIn > 0 {
+            lines.append(ImportTrace.stageLine(category: stage.rawValue, rowsIn: rowsIn, rowsOut: rowsOut))
+        }
+        lines.append(ImportTrace.rejectLine(droppedRows: batch.origin.droppedRows,
+                                            skippedSpans: batch.origin.skippedSpans))
+        if !batch.dailyMetrics.isEmpty {
+            lines.append(ImportTrace.dayDeltaLine(category: Stage.dailyMetrics.rawValue,
+                                                  daysMapped: batch.distinctDailyDays,
+                                                  daysPersisted: written.dailyMetrics))
+        }
+        return lines
     }
 }
 
