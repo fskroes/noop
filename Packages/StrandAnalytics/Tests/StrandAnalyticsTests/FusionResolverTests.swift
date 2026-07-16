@@ -179,4 +179,26 @@ final class FusionResolverTests: XCTestCase {
         XCTAssertEqual(MetricArbitrationPolicy.kind(forKey: "steps"), .steps)
         XCTAssertEqual(MetricArbitrationPolicy.kind(forKey: "made_up_key"), .other)
     }
+
+    // MARK: - Derived-key exclusion (#3, Phase 3 commit 18)
+
+    func testADerivedKeyIsNeverFused() {
+        // Two sources both carry a "stress" series, but stress is NOOP's own computation from each source's
+        // raw inputs - not an independent measurement - so it must not earn a cross-source agree/conflict.
+        let point = FusionResolver.resolve(metricKey: "stress", inputs: [
+            FusionInput(source: .whoopImport, value: 2.7),
+            FusionInput(source: .noopComputed, value: 1.5),
+        ], derivedKeys: ["stress", "restorative_min"])
+        XCTAssertNil(point, "a derived key must be excluded from the consensus view")
+    }
+
+    func testAMeasuredKeyStillFusesWhenADerivedSetIsSupplied() {
+        // The exclusion is scoped to the derived set; a measured key resolves exactly as before.
+        let point = FusionResolver.resolve(metricKey: "rhr", inputs: [
+            FusionInput(source: .appleHealth, value: 55),
+            FusionInput(source: .whoopImport, value: 52),
+        ], derivedKeys: ["stress", "restorative_min"])
+        XCTAssertEqual(point?.winningSource, .whoopImport)
+        XCTAssertEqual(point?.value, 52)
+    }
 }
