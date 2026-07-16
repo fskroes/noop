@@ -1569,7 +1569,11 @@ final class AppModel: ObservableObject {
                     contributingSources.insert(src)
                 }
             }
-            guard let point = FusionResolver.resolve(metricKey: spec.key, inputs: inputs) else { continue }
+            // Exclude Derived keys from the cross-source consensus: a derived series is NOOP's own
+            // computation, not an independent second measurement, so it can never earn an agree/conflict badge.
+            guard let point = FusionResolver.resolve(metricKey: spec.key, inputs: inputs,
+                                                     derivedKeys: ImportCommitter.derivedKeySet)
+            else { continue }
             fusedRows.append(FusedRow(point: point, label: spec.label, accentHex: spec.accent))
         }
 

@@ -41,6 +41,12 @@ review turned up. Everything runs on your own device, offline, no account.
 - **Delete a sleep and it stays gone.** Deleting a detected sleep now keeps it from returning on the
   next sync, with an undo. A hand-edited nap you delete just goes away quietly, since there is
   nothing to suppress.
+- **Stress and restorative sleep for imported wearables.** Oura, Fitbit and Garmin imports now get
+  NOOP's own daily stress proxy and restorative-sleep (deep + REM) series, computed on your device
+  from the same resting-HR, HRV and sleep numbers WHOOP imports already carry. The maths is identical
+  for every source, so nothing is invented: a source that doesn't carry the raw inputs simply doesn't
+  get the series, and these derived numbers are kept out of the cross-source "agree/conflict" view
+  since they are NOOP's own computation, not an independent second measurement.
 
 **Fixed.**
 

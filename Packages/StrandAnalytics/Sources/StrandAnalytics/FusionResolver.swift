@@ -15,13 +15,21 @@ public enum FusionResolver {
 
     /// Resolve one metric for one day from each source's value. `metricKey` is the resolver series key
     /// (e.g. "rhr", "steps", "sleep_total_min"); it picks the trust tiers and tolerance via
-    /// `MetricArbitrationPolicy`. Returns nil only when `inputs` is empty (no source has the metric).
+    /// `MetricArbitrationPolicy`. Returns nil when `inputs` is empty (no source has the metric) or when
+    /// `metricKey` is a DERIVED key (see `derivedKeys`).
     ///
     /// The winner is the lowest-tier source, ties broken by `sourcePriority` (stable, deterministic).
     /// Its value passes through unchanged. The agreement state classifies how far the OTHER sources sit
     /// from the winning value, per the metric's tolerance band.
-    public static func resolve(metricKey: String, inputs: [FusionInput]) -> FusedMetricPoint? {
-        guard !inputs.isEmpty else { return nil }
+    ///
+    /// `derivedKeys` is the closed set of DERIVED-metric keys (the app passes `ImportCommitter.derivedKeySet`).
+    /// A derived metric is NOOP's own computation from ONE source's raw inputs, applied identically to every
+    /// source, so two sources' derived values "agreeing" is not independent cross-source confirmation - it is
+    /// the same formula run twice. Fusing them would fake a consensus, so a derived key never enters the
+    /// resolver (returns nil). Defaults to empty, so callers that only ever pass measured keys are unaffected.
+    public static func resolve(metricKey: String, inputs: [FusionInput],
+                               derivedKeys: Set<String> = []) -> FusedMetricPoint? {
+        guard !inputs.isEmpty, !derivedKeys.contains(metricKey) else { return nil }
         let kind = MetricArbitrationPolicy.kind(forKey: metricKey)
 
         // Build a contributor for every source, tagged with its trust tier + reason.

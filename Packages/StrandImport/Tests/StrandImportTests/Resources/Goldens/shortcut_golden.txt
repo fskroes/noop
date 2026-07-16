@@ -1,0 +1,36 @@
+## appleDaily (2)
+# activeKcal | avgHr | basalKcal | day | deviceId | maxHr | steps | vo2max | walkingHr | weightKg
+540.0 | 72 | NULL | 2024-01-02 | apple-health | NULL | 8421 | 48.2 | NULL | 72.5
+610.0 | 70 | NULL | 2024-01-03 | apple-health | NULL | 10233 | 48.5 | NULL | 72.3
+
+## dailyMetric (2)
+# activeKcalEst | avgHrv | day | deepMin | deviceId | disturbances | efficiency | exerciseCount | lightMin | recovery | remMin | respRateBpm | restingHr | skinTempDevC | spo2Pct | steps | strain | totalSleepMin
+NULL | 42.5 | 2024-01-02 | NULL | apple-health | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 58 | NULL | NULL | NULL | NULL | 415.0
+NULL | 45.0 | 2024-01-03 | NULL | apple-health | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 56 | NULL | NULL | NULL | NULL | 432.0
+
+## metricSeries (16)
+# day | deviceId | key | value
+2024-01-02 | apple-health | active_kcal | 540.0
+2024-01-02 | apple-health | asleep_min | 415.0
+2024-01-02 | apple-health | avg_hr | 72.0
+2024-01-02 | apple-health | hrv | 42.5
+2024-01-02 | apple-health | resting_hr | 58.0
+2024-01-02 | apple-health | steps | 8421.0
+2024-01-02 | apple-health | vo2max | 48.2
+2024-01-02 | apple-health | weight | 72.5
+2024-01-03 | apple-health | active_kcal | 610.0
+2024-01-03 | apple-health | asleep_min | 432.0
+2024-01-03 | apple-health | avg_hr | 70.0
+2024-01-03 | apple-health | hrv | 45.0
+2024-01-03 | apple-health | resting_hr | 56.0
+2024-01-03 | apple-health | steps | 10233.0
+2024-01-03 | apple-health | vo2max | 48.5
+2024-01-03 | apple-health | weight | 72.3
+
+## pairedDevice (1)
+# addedAt | brand | capabilities | id | lastSeenAt | model | nickname | peripheralId | sourceKind | status
+<redacted> | WHOOP | hr,hrv,spo2,skinTemp,sleep,strainLoad | my-whoop | <redacted> | WHOOP | NULL | NULL | liveBLE | active
+
+## workout (1)
+# avgHr | deviceId | distanceM | durationS | endTs | energyKcal | maxHr | notes | source | sport | startTs | strain | zonesJSON
+NULL | apple-health | 8050.0 | 2700.0 | 1704210300 | 540.0 | NULL | NULL | apple-health | Running | 1704207600 | NULL | NULL

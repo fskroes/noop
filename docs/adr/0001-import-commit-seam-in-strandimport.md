@@ -46,7 +46,5 @@ model arrays; the app maps them into the store."
   characterization snapshots (taken from the pre-refactor importers) define the contract.
 - Wearable/Apple sources gain derived series (stress, restorative…) they never had —
   a deliberate behavior change, landed as its own commit.
-- The Android port (`android/.../ingest/`) mirrors this shape in a follow-up once the
-  Swift interface settles; the golden fixtures define the cross-platform contract.
 - Alternative placement in `WhoopStore` was rejected: it would drag Import-trace
   semantics into the persistence package.
